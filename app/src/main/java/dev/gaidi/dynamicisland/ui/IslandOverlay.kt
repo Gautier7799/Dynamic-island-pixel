@@ -69,6 +69,7 @@ internal val IslandOrange = Color(0xFFFF9F0A)
 
 /** The capsule as the user set it, in dp. */
 data class PillSpec(
+    val auto: Boolean = true,
     val widthDp: Float = IslandGeometry.COMPACT_MIN_WIDTH_DP,
     val heightDp: Float = IslandGeometry.COMPACT_HEIGHT_DP,
     val topGapDp: Float = IslandGeometry.DEFAULT_TOP_GAP_DP,
@@ -106,6 +107,7 @@ fun IslandOverlay(
         heightDp = pill.heightDp,
         topGapDp = pill.topGapDp,
         xOffsetDp = pill.xOffsetDp,
+        auto = pill.auto,
     )
     val wide = IslandGeometry.expanded(
         hole, screenWidthPx, density,
@@ -114,6 +116,7 @@ fun IslandOverlay(
         heightDp = pill.heightDp,
         topGapDp = pill.topGapDp,
         xOffsetDp = pill.xOffsetDp,
+        auto = pill.auto,
     )
 
     val compactWidth = (compact.width / density).dp

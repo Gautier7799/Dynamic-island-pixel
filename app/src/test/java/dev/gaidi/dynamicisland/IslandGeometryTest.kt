@@ -72,6 +72,30 @@ class IslandGeometryTest {
     }
 
     @Test
+    fun theAutomaticCapsuleIsBuiltFromTheHole() {
+        val island = IslandGeometry.compact(hole, screenWidth, density, auto = true)
+        assertEquals(hole.centerX, island.centerX, 0.5f)
+        assertTrue("width ${island.width} must clear the hole", island.width > hole.width)
+        assertTrue("top ${island.top} must not sit below the hole", island.top <= hole.top)
+        assertTrue("bottom ${island.bottom} must reach past the hole", island.bottom >= hole.bottom)
+        assertTrue("automatic must stay compact", island.width < screenWidth * 0.45f)
+    }
+
+    @Test
+    fun theAutomaticCapsuleIgnoresTheHandSliders() {
+        val automatic = IslandGeometry.compact(hole, screenWidth, density, auto = true)
+        val sliders = IslandGeometry.compact(
+            hole, screenWidth, density,
+            widthDp = 190f, heightDp = 64f, topGapDp = 40f, xOffsetDp = 50f,
+            auto = true,
+        )
+        assertEquals(automatic.width, sliders.width, 0.01f)
+        assertEquals(automatic.height, sliders.height, 0.01f)
+        assertEquals(automatic.top, sliders.top, 0.01f)
+        assertEquals(automatic.left, sliders.left, 0.01f)
+    }
+
+    @Test
     fun theRestingPillLeavesTheStatusBarItsRoom() {
         // The bug this pins: a pill sized by its text ran under the clock and the signal icons.
         val island = IslandGeometry.compact(hole, screenWidth, density)

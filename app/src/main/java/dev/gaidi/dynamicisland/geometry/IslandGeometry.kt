@@ -37,6 +37,17 @@ object IslandGeometry {
     const val HOLE_PADDING_DP = 3f
     const val DEFAULT_TOP_GAP_DP = 4f
 
+    /**
+     * The automatic capsule, built from the phone's own sensor rather than from Apple's numbers.
+     *
+     * A Pixel 8 has a small round punch hole, not the wide bar iOS hides, so the shape is the hole
+     * plus one indicator's worth of room on each side ([AUTO_SIDE_AIR_DP]) and a hair above and
+     * below it: compact by construction, it cannot look stretched on this screen.
+     */
+    const val AUTO_SIDE_AIR_DP = 26f
+    const val AUTO_TOP_AIR_DP = 3f
+    const val AUTO_MIN_HEIGHT_DP = 30f
+
     const val EXPANDED_MAX_WIDTH_DP = 380f
     const val SCREEN_MARGIN_DP = 8f
 
@@ -63,7 +74,17 @@ object IslandGeometry {
         heightDp: Float = COMPACT_HEIGHT_DP,
         topGapDp: Float = DEFAULT_TOP_GAP_DP,
         xOffsetDp: Float = 0f,
+        auto: Boolean = false,
     ): IslandBounds {
+        val room = screenWidthPx - 2 * dp(SCREEN_MARGIN_DP, density)
+        if (auto && hole != null) {
+            val air = dp(AUTO_TOP_AIR_DP, density)
+            val wanted = hole.width + 2 * dp(AUTO_SIDE_AIR_DP, density)
+            val width = if (room > 0f) minOf(wanted, room) else wanted
+            val height = maxOf(hole.height + 2 * air, dp(AUTO_MIN_HEIGHT_DP, density))
+            val top = (hole.top - air).coerceAtLeast(0f)
+            return IslandBounds((screenWidthPx - width) / 2f, top, width, height, height / 2f)
+        }
         val pad = dp(HOLE_PADDING_DP, density)
         val wanted = maxOf(dp(widthDp, density), if (hole != null) hole.width + 8 * pad else 0f)
         val room = screenWidthPx - 2 * dp(SCREEN_MARGIN_DP, density)
@@ -87,8 +108,9 @@ object IslandGeometry {
         heightDp: Float = COMPACT_HEIGHT_DP,
         topGapDp: Float = DEFAULT_TOP_GAP_DP,
         xOffsetDp: Float = 0f,
+        auto: Boolean = false,
     ): IslandBounds {
-        val compact = compact(hole, screenWidthPx, density, widthDp, heightDp, topGapDp, xOffsetDp)
+        val compact = compact(hole, screenWidthPx, density, widthDp, heightDp, topGapDp, xOffsetDp, auto)
         val margin = dp(SCREEN_MARGIN_DP, density)
         val maxWidth = screenWidthPx - 2 * margin
         val wanted = dp(EXPANDED_MAX_WIDTH_DP, density)

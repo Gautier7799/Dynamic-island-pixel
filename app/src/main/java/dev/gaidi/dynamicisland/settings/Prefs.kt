@@ -20,6 +20,7 @@ class Prefs(context: Context) {
         media = prefs.getBoolean(KEY_MEDIA, true),
         notification = prefs.getBoolean(KEY_NOTIFICATION, true),
         hideNotificationContent = prefs.getBoolean(KEY_PRIVATE, false),
+        autoSize = prefs.getBoolean(KEY_AUTO, true),
         pillWidthDp = prefs.getInt(KEY_WIDTH, 96).coerceIn(70, 190),
         pillHeightDp = prefs.getInt(KEY_HEIGHT, 38).coerceIn(28, 64),
         topGapDp = prefs.getInt(KEY_TOP_GAP, 4).coerceIn(0, 48),
@@ -34,6 +35,7 @@ class Prefs(context: Context) {
             .putBoolean(KEY_MEDIA, next.media)
             .putBoolean(KEY_NOTIFICATION, next.notification)
             .putBoolean(KEY_PRIVATE, next.hideNotificationContent)
+            .putBoolean(KEY_AUTO, next.autoSize)
             .putInt(KEY_WIDTH, next.pillWidthDp)
             .putInt(KEY_HEIGHT, next.pillHeightDp)
             .putInt(KEY_TOP_GAP, next.topGapDp)
@@ -53,6 +55,7 @@ class Prefs(context: Context) {
         private const val KEY_MEDIA = "media"
         private const val KEY_NOTIFICATION = "notification"
         private const val KEY_PRIVATE = "private"
+        private const val KEY_AUTO = "pill-auto"
         private const val KEY_WIDTH = "pill-width"
         private const val KEY_HEIGHT = "pill-height"
         private const val KEY_TOP_GAP = "pill-top-gap"

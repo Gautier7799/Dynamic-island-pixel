@@ -109,6 +109,9 @@ data class IslandSettings(
     val media: Boolean = true,
     val notification: Boolean = true,
     val hideNotificationContent: Boolean = false,
+    /** True: the capsule is measured from the camera hole. False: the four numbers below are used. */
+    val autoSize: Boolean = true,
+
     /** The resting capsule, in dp: width, height, distance from the top edge, sideways shift. */
     val pillWidthDp: Int = 96,
     val pillHeightDp: Int = 38,

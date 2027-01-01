@@ -152,6 +152,7 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
             // Collected, not read: dragging a slider in the settings reshapes the island at once.
             val settings by prefs.settings.collectAsStateWithLifecycle()
             val pill = PillSpec(
+                auto = settings.autoSize,
                 widthDp = settings.pillWidthDp.toFloat(),
                 heightDp = settings.pillHeightDp.toFloat(),
                 topGapDp = settings.topGapDp.toFloat(),

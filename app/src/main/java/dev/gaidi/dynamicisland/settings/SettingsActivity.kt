@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,10 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.BuildConfig
+import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandSettings
 import dev.gaidi.dynamicisland.service.IslandService
@@ -124,44 +128,56 @@ class SettingsActivity : ComponentActivity() {
                 }
 
                 Section("Capsule") {
-                    NumberSlider(
-                        label = "Width",
-                        value = settings.pillWidthDp,
-                        range = IslandGeometry.MIN_WIDTH_DP..IslandGeometry.MAX_WIDTH_DP,
-                        onChange = { settings = write(prefs, settings.copy(pillWidthDp = it)) },
-                    )
-                    NumberSlider(
-                        label = "Height",
-                        value = settings.pillHeightDp,
-                        range = IslandGeometry.MIN_HEIGHT_DP..IslandGeometry.MAX_HEIGHT_DP,
-                        onChange = { settings = write(prefs, settings.copy(pillHeightDp = it)) },
-                    )
-                    NumberSlider(
-                        label = "Distance from the top",
-                        value = settings.topGapDp,
-                        range = IslandGeometry.MIN_TOP_GAP_DP..IslandGeometry.MAX_TOP_GAP_DP,
-                        onChange = { settings = write(prefs, settings.copy(topGapDp = it)) },
-                    )
-                    NumberSlider(
-                        label = "Sideways",
-                        value = settings.xOffsetDp,
-                        range = IslandGeometry.MIN_X_OFFSET_DP..IslandGeometry.MAX_X_OFFSET_DP,
-                        onChange = { settings = write(prefs, settings.copy(xOffsetDp = it)) },
-                    )
-                    Button(
-                        onClick = {
-                            settings = write(
-                                prefs,
-                                settings.copy(pillWidthDp = 96, pillHeightDp = 38, topGapDp = 4, xOffsetDp = 0),
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Reset the capsule") }
+                    Toggle("Fit this phone automatically", settings.autoSize) {
+                        settings = write(prefs, settings.copy(autoSize = it))
+                    }
                     Text(
-                        text = "The island is never drawn smaller than your camera hole: raise the height and it grows under the hole, lower it and it stops at the hole.",
+                        text = "Measured from your own camera hole — on a Pixel 8 that is a small round hole, not the wide bar an iPhone hides, so the island stays compact.",
                         color = Color(0xFF8E8E93),
                         fontSize = 12.sp,
                     )
+                    if (settings.autoSize) {
+                        MeasuredCapsule()
+                    } else {
+                        NumberSlider(
+                            label = "Width",
+                            value = settings.pillWidthDp,
+                            range = IslandGeometry.MIN_WIDTH_DP..IslandGeometry.MAX_WIDTH_DP,
+                            onChange = { settings = write(prefs, settings.copy(pillWidthDp = it)) },
+                        )
+                        NumberSlider(
+                            label = "Height",
+                            value = settings.pillHeightDp,
+                            range = IslandGeometry.MIN_HEIGHT_DP..IslandGeometry.MAX_HEIGHT_DP,
+                            onChange = { settings = write(prefs, settings.copy(pillHeightDp = it)) },
+                        )
+                        NumberSlider(
+                            label = "Distance from the top",
+                            value = settings.topGapDp,
+                            range = IslandGeometry.MIN_TOP_GAP_DP..IslandGeometry.MAX_TOP_GAP_DP,
+                            onChange = { settings = write(prefs, settings.copy(topGapDp = it)) },
+                        )
+                        NumberSlider(
+                            label = "Sideways",
+                            value = settings.xOffsetDp,
+                            range = IslandGeometry.MIN_X_OFFSET_DP..IslandGeometry.MAX_X_OFFSET_DP,
+                            onChange = { settings = write(prefs, settings.copy(xOffsetDp = it)) },
+                        )
+                        Text(
+                            text = "The island is never drawn smaller than your camera hole: raise the height and it grows under the hole, lower it and it stops at the hole.",
+                            color = Color(0xFF8E8E93),
+                            fontSize = 12.sp,
+                        )
+                        Button(
+                            onClick = {
+                                settings = write(
+                                    prefs,
+                                    settings.copy(pillWidthDp = 96, pillHeightDp = 38, topGapDp = 4, xOffsetDp = 0),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Reset the capsule") }
+                    }
                 }
 
                 Section("Run") {
@@ -237,6 +253,27 @@ class SettingsActivity : ComponentActivity() {
             Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             content()
         }
+    }
+
+    /** What the automatic capsule works out to on this phone, so the number is not a mystery. */
+    @Composable
+    private fun MeasuredCapsule() {
+        val context = LocalContext.current
+        val density = LocalDensity.current.density
+        val bounds = remember(density) {
+            val metrics = context.getSystemService(WindowManager::class.java).currentWindowMetrics
+            val hole = metrics.windowInsets.displayCutout?.boundingRects?.firstOrNull()?.let {
+                CameraHole(it.left.toFloat(), it.top.toFloat(), it.width().toFloat(), it.height().toFloat())
+            }
+            IslandGeometry.compact(hole, metrics.bounds.width().toFloat(), density, auto = true)
+        }
+        Text(
+            text = "On this phone: ${(bounds.width / density).roundToInt()} x ${(bounds.height / density).roundToInt()} dp, "
+                + "${(bounds.top / density).roundToInt()} dp below the top edge.",
+            color = Color(0xFF30D158),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 
     @Composable
