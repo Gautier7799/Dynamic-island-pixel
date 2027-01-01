@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -64,6 +65,7 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     private var screenWidthPx by mutableStateOf(0f)
     private var topInsetPx by mutableStateOf(0f)
 
+    private val prefs by lazy { Prefs.of(this) }
     private val media by lazy { MediaSource(this) }
     private val calls by lazy { CallSource(this) }
 
@@ -147,7 +149,8 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     private fun attachContent(compose: ComposeView) {
         compose.setContent {
             val shown = activity
-            val settings = Prefs.of(this@IslandService).settings.value
+            // Collected, not read: dragging a slider in the settings reshapes the island at once.
+            val settings by prefs.settings.collectAsStateWithLifecycle()
             val pill = PillSpec(
                 widthDp = settings.pillWidthDp.toFloat(),
                 heightDp = settings.pillHeightDp.toFloat(),
