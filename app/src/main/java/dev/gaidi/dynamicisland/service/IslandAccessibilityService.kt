@@ -331,24 +331,20 @@ class IslandAccessibilityService :
         if (window == null) return false
         val wrapping = WindowManager.LayoutParams.WRAP_CONTENT
         if (main == null) {
-            // With nothing to show the window holds no space at all: no black box, and no invisible
-            // area at the top of the screen swallowing the user's taps.
-            val changed = params.width != 0 || params.height != 0
-            params.width = 0
-            params.height = 0
+            // Nothing is drawn when nothing is live, so the window only has to be small and quiet.
+            // It is never given a size of zero: a zero-sized window stops producing frames, which is
+            // what froze the island the moment a banner expired.
+            val changed = params.width != wrapping || params.height != wrapping
+            params.width = wrapping
+            params.height = wrapping
             return changed
         }
         if (!expanded) {
-            // Growing back is immediate — a window of no size that waited half a second would make a
-            // new activity appear late. Shrinking waits, so the closing shape is not cut off.
-            if (params.width == 0 || params.height == 0) {
-                params.width = wrapping
-                params.height = wrapping
-                return true
-            }
+            // Growing back is immediate — an expanded window that waited half a second would make the
+            // next activity appear late. Shrinking waits, so the closing shape is not cut off.
             if (params.width == wrapping && params.height == wrapping) return false
             sizeJob = scope.launch {
-                delay(SHRINK_MS)
+                delay(if (params.width > 0) SHRINK_MS else 0L)
                 params.width = wrapping
                 params.height = wrapping
                 val view = window

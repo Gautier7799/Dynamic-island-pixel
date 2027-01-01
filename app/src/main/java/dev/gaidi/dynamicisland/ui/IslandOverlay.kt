@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,6 +153,7 @@ fun IslandOverlay(
     }
 
     val haptics = LocalHapticFeedback.current
+    val isExpanded by rememberUpdatedState(expanded)
     val shapeSpring = spring<Dp>(dampingRatio = 0.72f, stiffness = 380f)
     val shapeWidth by animateDpAsState(
         targetValue = if (expanded) expandedWidth else if (activity == null) idleWidth else activeWidth,
@@ -186,11 +188,13 @@ fun IslandOverlay(
                     }
                 },
             )
-            .pointerInput(expanded) {
+            // Keyed on Unit on purpose: a detector rebuilt when the island opens is cancelled in the
+            // middle of the drag, and the pointer stream is lost — the island then looks frozen.
+            .pointerInput(Unit) {
                 var dragged = 0f
                 detectVerticalDragGestures(
                     onDragStart = { dragged = 0f },
-                    onDragEnd = { if (expanded && dragged < -20f) onAction(IslandAction.ToggleExpanded) },
+                    onDragEnd = { if (isExpanded && dragged < -20f) onAction(IslandAction.ToggleExpanded) },
                     onVerticalDrag = { _, amount -> dragged += amount },
                 )
             },
