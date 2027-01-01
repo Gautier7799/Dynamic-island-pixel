@@ -54,6 +54,7 @@ import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.ActivityKind
 import dev.gaidi.dynamicisland.model.CallActivity
+import dev.gaidi.dynamicisland.model.ChargingActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.CountdownActivity
 import dev.gaidi.dynamicisland.model.IslandActivity
@@ -221,6 +222,7 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
         is StopwatchActivity -> Dot(IslandOrange)
         is NotificationActivity -> Artwork(activity.artwork, size = 22.dp, corner = 6.dp)
         is WeatherActivity -> Text(activity.glyph, color = WeatherBlue, fontSize = 13.sp)
+        is ChargingActivity -> BoltGlyph(Modifier.size(width = 11.dp, height = 15.dp), color = IslandGreen)
     }
 }
 
@@ -244,6 +246,7 @@ private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clo
             is CountdownActivity -> TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0))
             is StopwatchActivity -> TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0))
             is WeatherActivity -> "${activity.temperatureC}°"
+            is ChargingActivity -> "${activity.level}%"
             else -> null
         }
         if (activity is MediaActivity) {
@@ -256,7 +259,7 @@ private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clo
             Text(
                 text = reading,
                 color = when (activity) {
-                    is CallActivity -> IslandGreen
+                    is CallActivity, is ChargingActivity -> IslandGreen
                     is WeatherActivity -> WeatherBlue
                     else -> IslandOrange
                 },
@@ -298,6 +301,7 @@ private fun ExpandedIsland(
             is StopwatchActivity -> StopwatchPanel(activity, clocks.elapsed, onAction)
             is NotificationActivity -> NotificationPanel(activity, onAction)
             is WeatherActivity -> WeatherPanel(activity)
+            is ChargingActivity -> Unit
         }
     }
 }

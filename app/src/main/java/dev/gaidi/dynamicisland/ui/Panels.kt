@@ -132,28 +132,35 @@ internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (Islan
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Tapping the cover or the title opens the app that is playing, as it does on iOS; the
-            // transport buttons beside them stay in the island.
-            Artwork(media.artwork, size = 44.dp, corner = 10.dp, onClick = { onAction(IslandAction.Open) })
-            Column(Modifier.weight(1f).clickable { onAction(IslandAction.Open) }) {
-                Text(
-                    text = media.title,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = media.artist.ifBlank { media.appLabel },
-                    color = IslandDim,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // The cover and the title are one door: tapping either opens the app that is playing, as
+            // it does on iOS. The transport buttons beside them stay in the island.
+            Row(
+                modifier = Modifier.weight(1f).clickable { onAction(IslandAction.Open) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Artwork(media.artwork, size = 44.dp, corner = 10.dp)
+                Column {
+                    Text(
+                        text = media.title,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = media.artist.ifBlank { media.appLabel },
+                        color = IslandDim,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -344,49 +351,21 @@ internal fun NotificationPanel(notification: NotificationActivity, onAction: (Is
                 )
             }
         }
-        if (notification.charging) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(IslandDim.copy(alpha = 0.35f)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth((notification.level.coerceIn(0, 100) / 100f).coerceAtLeast(0.02f))
-                            .fillMaxHeight()
-                            .background(notificationColour(notification)),
-                    )
-                }
-                Text(
-                    text = "${notification.level}%",
-                    color = notificationColour(notification),
-                    fontSize = 11.sp,
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
+                CloseGlyph(Modifier.size(12.dp))
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
-                    CloseGlyph(Modifier.size(12.dp))
-                }
-                Text(
-                    text = "Tap to open in ${notification.appLabel}",
-                    color = IslandDim,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = "Tap to open in ${notification.appLabel}",
+                color = IslandDim,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -428,16 +407,12 @@ private fun NotificationIcon(notification: NotificationActivity, onAction: (Isla
             .background(accent.copy(alpha = 0.22f)),
         contentAlignment = Alignment.Center,
     ) {
-        if (notification.charging) {
-            BoltGlyph(Modifier.size(width = 16.dp, height = 22.dp), color = accent)
-        } else {
-            Artwork(
-                notification.artwork,
-                size = 40.dp,
-                corner = 12.dp,
-                onClick = { onAction(IslandAction.Open) },
-            )
-        }
+        Artwork(
+            notification.artwork,
+            size = 40.dp,
+            corner = 12.dp,
+            onClick = { onAction(IslandAction.Open) },
+        )
     }
 }
 

@@ -5,7 +5,7 @@ package dev.gaidi.dynamicisland.model
  * from a timer, a timer from music, music from a notification. iOS behaves the same way, and the
  * order is checked by IslandResolverTest so it cannot drift by accident.
  */
-enum class ActivityKind { Call, Timer, Media, Notification, Weather }
+enum class ActivityKind { Call, Timer, Media, Notification, Charging, Weather }
 
 /** One thing the island can display, however it arrived. */
 sealed interface IslandActivity {
@@ -102,10 +102,6 @@ data class NotificationActivity(
     val index: Int = 0,
     /** The app's own colour, taken from its icon, so every message looks like the app it came from. */
     val accent: Int = NONE,
-    /** True for the island's own charging notice, which draws a bolt and a level bar. */
-    val charging: Boolean = false,
-    /** Battery percentage while charging, or -1. */
-    val level: Int = -1,
 ) : IslandActivity {
     override val kind: ActivityKind get() = ActivityKind.Notification
 
@@ -116,6 +112,21 @@ data class NotificationActivity(
     val current: NotificationItem? get() = items.getOrNull(index.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
 
     val more: Int get() = (items.size - 1).coerceAtLeast(0)
+}
+
+/**
+ * The charger, shown inside the capsule as iOS shows it: a bolt and the level, never a panel. It sits
+ * below everything the user just did and above the weather.
+ */
+data class ChargingActivity(
+    val level: Int,
+    override val id: String = ID,
+) : IslandActivity {
+    override val kind: ActivityKind get() = ActivityKind.Charging
+
+    companion object {
+        const val ID = "notify:charging"
+    }
 }
 
 /**
@@ -180,6 +191,7 @@ data class IslandSettings(
         ActivityKind.Timer -> timer
         ActivityKind.Media -> media
         ActivityKind.Notification -> notification
+        ActivityKind.Charging -> true
         ActivityKind.Weather -> weather
     }
 }

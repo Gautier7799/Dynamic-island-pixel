@@ -36,6 +36,7 @@ import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.ActivityKind
 import dev.gaidi.dynamicisland.model.CallActivity
+import dev.gaidi.dynamicisland.model.ChargingActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.IslandActivity
 import dev.gaidi.dynamicisland.model.IslandResolver
@@ -100,6 +101,8 @@ class IslandAccessibilityService :
     private val expanded: Boolean
         get() {
             val shown = main ?: return false
+            // The charger is a capsule state, not a panel: iOS never opens the island for it.
+            if (shown is ChargingActivity) return false
             return userExpanded || shown is NotificationActivity ||
                 (shown is CallActivity && shown.state == CallState.Incoming)
         }
@@ -110,7 +113,7 @@ class IslandAccessibilityService :
                 Intent.ACTION_POWER_CONNECTED -> showCharging()
                 // Unplugging takes the notice with it: a charging island on a phone that is not on a
                 // charger would be a lie.
-                Intent.ACTION_POWER_DISCONNECTED -> IslandStateBus.withdraw(CHARGING_ID)
+                Intent.ACTION_POWER_DISCONNECTED -> IslandStateBus.withdraw(ChargingActivity.ID)
             }
             place()
         }
@@ -181,23 +184,12 @@ class IslandAccessibilityService :
     private fun showCharging() {
         val level = getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val item = NotificationItem("charging", "Charging", "$level%", System.currentTimeMillis())
-        IslandStateBus.publish(
-            NotificationActivity(
-                id = CHARGING_ID,
-                packageName = packageName,
-                appLabel = "Battery",
-                items = listOf(item),
-                accent = CHARGING_GREEN,
-                charging = true,
-                level = level,
-            ),
-        )
+        IslandStateBus.publish(ChargingActivity(level = level))
         // The notice says its piece and then gets out of the way, as the island does on iOS.
         bannerJob?.cancel()
         bannerJob = scope.launch {
             delay(BANNER_MS)
-            IslandStateBus.withdraw(CHARGING_ID)
+            IslandStateBus.withdraw(ChargingActivity.ID)
         }
     }
 
@@ -356,12 +348,19 @@ class IslandAccessibilityService :
         }
     }
 
-    /** A tap goes to the app behind the activity, as on iOS. */
+    /** A tap on a cover or a title goes to the app behind the activity, as on iOS. */
     private fun open(activity: IslandActivity?) {
         runCatching {
             when (activity) {
-                is MediaActivity -> packageManager.getLaunchIntentForPackage(activity.packageName)
-                    ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                is MediaActivity -> {
+                    val launch = packageManager.getLaunchIntentForPackage(activity.packageName)
+                    if (launch == null) Log.i(TAG, "no launch intent for ${activity.packageName}")
+                    launch?.let {
+                        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                        startActivity(it)
+                        Log.i(TAG, "opened ${activity.packageName}")
+                    }
+                }
                 is CallActivity -> {
                     // showInCallScreen() is reserved for the system, so the dialer is asked for its
                     // own screen instead: the user lands in the phone app, as the island does on iOS.
@@ -424,8 +423,7 @@ class IslandAccessibilityService :
 
     companion object {
         private const val SHRINK_MS = 520L
-        private const val CHARGING_ID = "notify:charging"
-        private val CHARGING_GREEN = 0xFF30D158.toInt()
+        private const val TAG = "IslandService"
     private const val BANNER_MS = 4500L
 
         @SuppressLint("StaticFieldLeak")

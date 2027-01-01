@@ -68,6 +68,7 @@ class IslandResolverTest {
                 ActivityKind.Timer,
                 ActivityKind.Media,
                 ActivityKind.Notification,
+                ActivityKind.Charging,
                 ActivityKind.Weather,
             ),
             ActivityKind.entries,

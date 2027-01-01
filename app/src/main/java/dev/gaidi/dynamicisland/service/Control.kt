@@ -2,6 +2,7 @@ package dev.gaidi.dynamicisland.service
 
 import android.util.Log
 import dev.gaidi.dynamicisland.model.IslandActivity
+import dev.gaidi.dynamicisland.model.ChargingActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
@@ -46,7 +47,7 @@ object Control {
     private fun dismiss(activity: IslandActivity?): Boolean {
         when (activity) {
             is NotificationActivity -> IslandStateBus.withdraw(activity.id)
-            is MediaActivity -> IslandStateBus.withdraw(activity.id)
+            is MediaActivity, is ChargingActivity -> IslandStateBus.withdraw(activity.id)
             else -> Unit
         }
         return true
