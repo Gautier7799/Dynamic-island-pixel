@@ -231,7 +231,7 @@ fun IslandOverlay(
             when {
                 shown == null -> Unit
                 open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction)
-                else -> CompactIsland(shown, second, clocks, shapeWidth, height)
+                else -> CompactIsland(shown, second, clocks)
             }
         }
     }
@@ -256,9 +256,11 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
 
 /** One indicator at each end, and the camera's room left empty between them. */
 @Composable
-private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clocks: Clocks, width: Dp, height: Dp) {
+private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clocks: Clocks) {
     Row(
-        modifier = Modifier.width(width).height(height).padding(horizontal = 8.dp),
+        // The capsule already has the size the spring asked for; repeating it here would read the
+        // spring back in composition and bring per-frame recomposition straight back.
+        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
