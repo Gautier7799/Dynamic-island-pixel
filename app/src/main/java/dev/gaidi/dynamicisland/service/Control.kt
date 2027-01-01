@@ -1,7 +1,6 @@
 package dev.gaidi.dynamicisland.service
 
 import android.util.Log
-import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.IslandActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
@@ -33,16 +32,15 @@ object Control {
                 IslandAction.MediaNext -> media?.next().let { true }
                 IslandAction.MediaPrevious -> media?.previous().let { true }
                 IslandAction.CallAnswer -> calls?.answer() ?: false
-                IslandAction.CallEnd -> when (activity) {
-                    is CallActivity -> calls?.end() ?: false
-                    else -> calls?.end() ?: false
-                }
+                IslandAction.CallEnd -> calls?.end() ?: false
                 IslandAction.Dismiss -> dismiss(activity)
                 IslandAction.TimerCancel -> cancel(activity)
-                IslandAction.ToggleExpanded -> true
+                IslandAction.ToggleExpanded, IslandAction.Open, IslandAction.OpenSecond -> true
             }
         }.onFailure { Log.i(TAG, "action $action failed: ${it.message}") }.getOrDefault(false)
-        if (worked || action == IslandAction.Dismiss) onDone()
+        // Music controls leave the panel open, as on iOS.
+        val closes = action == IslandAction.Dismiss || action == IslandAction.TimerCancel || action == IslandAction.CallEnd
+        if (worked && closes) onDone()
     }
 
     private fun dismiss(activity: IslandActivity?): Boolean {

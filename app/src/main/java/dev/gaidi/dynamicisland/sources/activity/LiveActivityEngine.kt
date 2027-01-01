@@ -1,10 +1,11 @@
 package dev.gaidi.dynamicisland.sources.activity
 
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import dev.gaidi.dynamicisland.model.CountdownActivity
 import dev.gaidi.dynamicisland.model.IslandActivity
+import dev.gaidi.dynamicisland.model.NotificationActivity
+import dev.gaidi.dynamicisland.model.NotificationItem
 import dev.gaidi.dynamicisland.model.StopwatchActivity
 import dev.gaidi.dynamicisland.service.IslandStateBus
 
@@ -34,7 +35,7 @@ object LiveActivityEngine {
     private val countdowns = mutableMapOf<String, Countdown>()
     private val stopwatches = mutableMapOf<String, Stopwatch>()
 
-    fun start(context: Context) {
+    fun start() {
         if (running) return
         running = true
         handler.post(tick)
@@ -104,7 +105,14 @@ object LiveActivityEngine {
     private fun publishAll() {
         val now = android.os.SystemClock.elapsedRealtime()
         val finished = countdowns.filterValues { !it.paused && it.endsAt <= now }.keys
-        finished.forEach { countdowns.remove(it) }
+        for (id in finished.toList()) {
+            val label = countdowns.remove(id)?.label ?: continue
+            IslandStateBus.withdraw("$ID_PREFIX$id")
+            val item = NotificationItem("done:$id", label, "Time is up", System.currentTimeMillis())
+            IslandStateBus.publish(
+                NotificationActivity(id = "notify:done", packageName = "timer", appLabel = "Timer", items = listOf(item)),
+            )
+        }
         for ((id, c) in countdowns) {
             IslandStateBus.publish(
                 CountdownActivity(

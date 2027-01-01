@@ -1,6 +1,12 @@
 package dev.gaidi.dynamicisland.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,9 +64,13 @@ internal fun Artwork(artwork: Any?, size: Dp, corner: Dp) {
 /** Three bars: moving while the track plays, still when it is paused. */
 @Composable
 internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier) {
-    // The parent redraws the island on its clock, so the bars need no timer of their own.
-    val phase = if (playing) (System.currentTimeMillis() % 1200L) / 1200f else 0.2f
-    Canvas(modifier) { equalizer(Color.White, phase) }
+    val moving by rememberInfiniteTransition(label = "bars").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+        label = "phase",
+    )
+    Canvas(modifier) { equalizer(Color.White, if (playing) moving else 0.2f) }
 }
 
 /** The small arc the resting pill shows for a running countdown. */

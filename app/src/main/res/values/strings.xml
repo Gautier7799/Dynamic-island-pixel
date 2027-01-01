@@ -2,6 +2,5 @@
 <resources>
     <string name="app_name">Dynamic Island</string>
     <string name="notification_listener_label">Dynamic Island notifications</string>
-    <string name="channel_service">Island service</string>
-    <string name="channel_service_desc">Keeps the island above other apps</string>
+    <string name="accessibility_desc">Draws the island over the status bar so it can be touched. It does not read what is on your screen.</string>
 </resources>

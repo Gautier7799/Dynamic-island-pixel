@@ -3,7 +3,6 @@ package dev.gaidi.dynamicisland.sources.activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import dev.gaidi.dynamicisland.service.IslandService
 
 /**
  * The way another app, or a shortcut, starts a live activity: an intent rather than a binding, so
@@ -24,11 +23,6 @@ class ActivityCommandReceiver : BroadcastReceiver() {
             }
             ACTION_CANCEL -> LiveActivityEngine.cancel(intent.getStringExtra(EXTRA_ID) ?: LiveActivityEngine.COUNTDOWN_ID)
         }
-        startService(context)
-    }
-
-    private fun startService(context: Context) {
-        runCatching { context.startForegroundService(Intent(context, IslandService::class.java)) }
     }
 
     companion object {

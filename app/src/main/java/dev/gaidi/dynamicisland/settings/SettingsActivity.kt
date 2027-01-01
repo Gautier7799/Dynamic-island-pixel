@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,10 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.BuildConfig
-import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandSettings
-import dev.gaidi.dynamicisland.service.IslandService
+import dev.gaidi.dynamicisland.service.IslandAccessibilityService
+import dev.gaidi.dynamicisland.service.readCameraHole
 import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
 import kotlin.math.roundToInt
 
@@ -76,38 +77,47 @@ class SettingsActivity : ComponentActivity() {
                     fontSize = 13.sp,
                 )
 
+                // Re-read each time the user comes back from a system settings page.
+                val tick = resumes
+                var on by remember { mutableStateOf(prefs.enabled) }
                 Section("Permissions") {
-                    PermissionRow(
-                        title = "Draw over other apps",
-                        granted = Settings.canDrawOverlays(this@SettingsActivity),
-                        onAsk = {
-                            startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName"),
-                                ),
-                            )
+                    key(tick) {
+                        PermissionRow(
+                            title = "Accessibility service (required)",
+                            granted = IslandAccessibilityService.instance != null || accessibilityGranted(),
+                            onAsk = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        )
+                        PermissionRow(
+                            title = "Notification access (music and banners)",
+                            granted = notificationAccessGranted(),
+                            onAsk = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                        )
+                        PermissionRow(
+                            title = "Phone calls",
+                            granted = phonePermissionsGranted(),
+                            onAsk = {
+                                askPermissions.launch(
+                                    arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS),
+                                )
+                            },
+                        )
+                    }
+                    Text(
+                        text = "If a switch is greyed out: tap below, open the top-right menu, choose \"Allow restricted settings\", then try again.",
+                        color = Color(0xFF8E8E93),
+                        fontSize = 12.sp,
+                    )
+                    Button(
+                        onClick = {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                         },
-                    )
-                    PermissionRow(
-                        title = "Notification access",
-                        granted = notificationAccessGranted(),
-                        onAsk = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                    )
-                    PermissionRow(
-                        title = "Phone state and answering calls",
-                        granted = phonePermissionsGranted(),
-                        onAsk = {
-                            askPermissions.launch(
-                                arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS),
-                            )
-                        },
-                    )
-                    PermissionRow(
-                        title = "Show island notifications",
-                        granted = notificationPermissionGranted(),
-                        onAsk = { askPermissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) },
-                    )
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("App info") }
+                    Toggle("Show the island", on) {
+                        on = it
+                        prefs.enabled = it
+                        IslandAccessibilityService.instance?.refresh()
+                    }
                 }
 
                 Section("What the island shows") {
@@ -181,16 +191,18 @@ class SettingsActivity : ComponentActivity() {
                     }
                 }
 
-                Section("Run") {
-                    Button(onClick = { startIsland() }, modifier = Modifier.fillMaxWidth()) { Text("Start the island") }
-                    Button(onClick = { stopIsland() }, modifier = Modifier.fillMaxWidth()) { Text("Stop the island") }
+                Section("Try it") {
                     Button(onClick = { startTimer(seconds = 300) }, modifier = Modifier.fillMaxWidth()) {
                         Text("Try a 5 minute timer")
                     }
                     Button(onClick = { startStopwatch() }, modifier = Modifier.fillMaxWidth()) { Text("Try a stopwatch") }
-                    Button(onClick = { LiveActivityEngine.cancel(LiveActivityEngine.COUNTDOWN_ID) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Clear the timer")
-                    }
+                    Button(
+                        onClick = {
+                            LiveActivityEngine.cancel(LiveActivityEngine.COUNTDOWN_ID)
+                            LiveActivityEngine.cancel(LiveActivityEngine.STOPWATCH_ID)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Clear") }
                 }
 
                 Text(
@@ -203,9 +215,12 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private var resumes by mutableStateOf(0)
+
     override fun onResume() {
         super.onResume()
-        if (Settings.canDrawOverlays(this)) startIsland()
+        resumes++
+        IslandAccessibilityService.instance?.refresh()
     }
 
     private fun write(prefs: Prefs, next: IslandSettings): IslandSettings {
@@ -213,23 +228,17 @@ class SettingsActivity : ComponentActivity() {
         return next
     }
 
-    private fun startIsland() {
-        runCatching { startForegroundService(Intent(this, IslandService::class.java)) }
-    }
-
-    private fun stopIsland() {
-        startService(Intent(this, IslandService::class.java).setAction(IslandService.ACTION_STOP))
-    }
-
     private fun startTimer(seconds: Long) {
         LiveActivityEngine.addCountdown(LiveActivityEngine.COUNTDOWN_ID, "Timer", seconds * 1000)
-        startIsland()
     }
 
     private fun startStopwatch() {
         LiveActivityEngine.addStopwatch(LiveActivityEngine.STOPWATCH_ID, "Stopwatch")
-        startIsland()
     }
+
+    private fun accessibilityGranted(): Boolean =
+        Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().contains("$packageName/")
 
     private fun notificationAccessGranted(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
@@ -238,9 +247,6 @@ class SettingsActivity : ComponentActivity() {
 
     private fun phonePermissionsGranted(): Boolean =
         checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
-    private fun notificationPermissionGranted(): Boolean =
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     @Composable
     private fun Section(title: String, content: @Composable () -> Unit) {
@@ -263,9 +269,7 @@ class SettingsActivity : ComponentActivity() {
         val density = LocalDensity.current.density
         val bounds = remember(density) {
             val metrics = context.getSystemService(WindowManager::class.java).currentWindowMetrics
-            val hole = metrics.windowInsets.displayCutout?.boundingRects?.firstOrNull()?.let {
-                CameraHole(it.left.toFloat(), it.top.toFloat(), it.width().toFloat(), it.height().toFloat())
-            }
+            val hole = readCameraHole(context.getSystemService(WindowManager::class.java))
             IslandGeometry.compact(hole, metrics.bounds.width().toFloat(), density, auto = true)
         }
         Text(

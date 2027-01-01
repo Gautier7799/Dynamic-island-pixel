@@ -44,9 +44,9 @@ class Prefs(context: Context) {
         _settings.value = next
     }
 
-    var runOnBoot: Boolean
-        get() = prefs.getBoolean(KEY_BOOT, true)
-        set(value) = prefs.edit().putBoolean(KEY_BOOT, value).apply()
+    var enabled: Boolean
+        get() = prefs.getBoolean(KEY_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ENABLED, value).apply()
 
     companion object {
         private const val NAME = "island"
@@ -60,7 +60,7 @@ class Prefs(context: Context) {
         private const val KEY_HEIGHT = "pill-height"
         private const val KEY_TOP_GAP = "pill-top-gap"
         private const val KEY_X_OFFSET = "pill-x-offset"
-        private const val KEY_BOOT = "boot"
+        private const val KEY_ENABLED = "enabled"
 
         @Volatile
         private var instance: Prefs? = null

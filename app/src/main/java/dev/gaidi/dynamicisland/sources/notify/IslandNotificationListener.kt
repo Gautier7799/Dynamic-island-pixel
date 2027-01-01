@@ -1,6 +1,8 @@
 package dev.gaidi.dynamicisland.sources.notify
 
 import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import android.service.notification.NotificationListenerService
@@ -19,75 +21,55 @@ import dev.gaidi.dynamicisland.settings.Prefs
  */
 class IslandNotificationListener : NotificationListenerService() {
 
-    private val groups = LinkedHashMap<String, MutableList<NotificationItem>>()
-
-    override fun onListenerConnected() {
-        activeNotifications.orEmpty().forEach { record(it) }
-        publish()
-    }
+    private val seen = HashMap<String, Int>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        record(sbn)
-        publish()
+        val notification = sbn.notification ?: return
+        if (Privacy.ignored(sbn.packageName) || sbn.packageName == packageName) return
+        if (sbn.isOngoing) return
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val extras = notification.extras
+        // Music has its own live activity; its notification is not news.
+        if (extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+        // Silent channels stay silent here too.
+        val ranking = Ranking()
+        if (currentRanking.getRanking(sbn.key, ranking) && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return
+
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT) ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+        // An update that says nothing new does not drop the banner again.
+        val stamp = "$title|$text".hashCode()
+        if (seen.put(sbn.key, stamp) == stamp) return
+
+        val label = appLabel(sbn.packageName)
+        val shown = Privacy.shown(
+            title, text, label,
+            Prefs.of(this).read().hideNotificationContent,
+            notification.visibility == Notification.VISIBILITY_SECRET,
+        )
+        notification.contentIntent?.let { intents[sbn.key] = it }
+        IslandStateBus.withdrawKind(PREFIX)
+        IslandStateBus.publish(
+            NotificationActivity(
+                id = PREFIX + sbn.key,
+                packageName = sbn.packageName,
+                appLabel = label,
+                items = listOf(NotificationItem(sbn.key, shown.title, shown.text, sbn.postTime)),
+                artwork = appIcon(sbn.packageName),
+            ),
+        )
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        val item = groups[sbn.packageName] ?: return
-        item.removeAll { it.key == sbn.key }
-        if (item.isEmpty()) groups.remove(sbn.packageName)
-        publish()
+        seen.remove(sbn.key)
+        intents.remove(sbn.key)
+        IslandStateBus.withdraw(PREFIX + sbn.key)
     }
 
     override fun onListenerDisconnected() {
-        groups.clear()
-        IslandStateBus.withdraw(prefix(DEFAULT))
-    }
-
-    private fun record(sbn: StatusBarNotification) {
-        val notification = sbn.notification ?: return
-        if (Privacy.ignored(sbn.packageName)) return
-        if (sbn.isOngoing) return
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-        if (notification.priority <= Notification.PRIORITY_LOW && !sbn.isClearable) return
-        val extras = notification.extras
-        val hide = Prefs.of(this).read().hideNotificationContent
-        val secret = notification.visibility == Notification.VISIBILITY_SECRET
-        val shown = Privacy.shown(
-            extras.getCharSequence(Notification.EXTRA_TITLE)
-                ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
-            extras.getCharSequence(Notification.EXTRA_TEXT)
-                ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
-            appLabel(sbn.packageName),
-            hide,
-            secret,
-        )
-        val list = groups.getOrPut(sbn.packageName) { mutableListOf() }
-        list.removeAll { it.key == sbn.key }
-        list.add(0, NotificationItem(sbn.key, shown.title, shown.text, sbn.postTime))
-        while (list.size > MAX_PER_APP) list.removeAt(list.size - 1)
-    }
-
-    private fun publish() {
-        val hide = Prefs.of(this).read().hideNotificationContent
-        if (groups.isEmpty()) {
-            IslandStateBus.withdraw(prefix(DEFAULT))
-            return
-        }
-        // The newest notification, from whichever app spoke last, is the one the island shows.
-        val newest = groups.entries
-            .filter { it.value.isNotEmpty() }
-            .maxByOrNull { it.value.first().whenMs } ?: return
-        IslandStateBus.withdraw(prefix(DEFAULT))
-        IslandStateBus.publish(
-            NotificationActivity(
-                id = prefix(newest.key),
-                packageName = newest.key,
-                appLabel = if (hide) newest.key else appLabel(newest.key),
-                items = newest.value.toList(),
-                artwork = appIcon(newest.key),
-                index = 0,
-            ),
-        )
+        seen.clear()
+        intents.clear()
+        IslandStateBus.withdrawKind(PREFIX)
     }
 
     private fun appLabel(packageName: String): String = runCatching {
@@ -100,17 +82,10 @@ class IslandNotificationListener : NotificationListenerService() {
         packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX)
     }.getOrNull()
 
-    fun cancelCurrent(packageName: String) {
-        val items = groups[packageName].orEmpty()
-        val key = items.firstOrNull()?.key ?: return
-        runCatching { cancelNotification(key) }
-    }
-
-    private fun prefix(packageName: String) = "notify:$packageName"
-
     companion object {
-        const val DEFAULT = "default"
-        private const val MAX_PER_APP = 8
+        /** Where a tap on a banner goes, by notification key. */
+        val intents = HashMap<String, PendingIntent>()
+        private const val PREFIX = "notify:"
         private const val ICON_PX = 96
     }
 }

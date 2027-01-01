@@ -10,7 +10,6 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.service.IslandStateBus
 import dev.gaidi.dynamicisland.sources.notify.IslandNotificationListener
@@ -27,8 +26,6 @@ class MediaSource(private val context: Context) {
 
     private val handler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
-    private var lastSession: MediaController? = null
-    private var sessionListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
         override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
@@ -38,47 +35,40 @@ class MediaSource(private val context: Context) {
         }
     }
 
+    private var pausedSince = 0L
+
     private val tick = object : Runnable {
         override fun run() {
-            publish()
+            refresh()
             handler.postDelayed(this, TICK_MS)
         }
     }
 
     fun start() {
-        val manager = context.getSystemService(MediaSessionManager::class.java) ?: return
-        val listener = ComponentName(context, IslandNotificationListener::class.java)
-        val changed = MediaSessionManager.OnActiveSessionsChangedListener { sessions ->
-            bind(manager, sessions)
-        }
-        sessionListener = changed
-        val registered = runCatching {
-            manager.addOnActiveSessionsChangedListener(changed, listener, handler)
-            bind(manager, manager.getActiveSessions(listener))
-        }
-        if (registered.isFailure) {
-            Log.i(TAG, "no media sessions yet: the notification access is not granted")
-        }
-        handler.postDelayed(tick, TICK_MS)
+        pausedSince = 0L
+        handler.post(tick)
     }
 
     fun stop() {
         handler.removeCallbacksAndMessages(null)
         controller?.unregisterCallback(callback)
         controller = null
-        sessionListener?.let {
-            runCatching { context.getSystemService(MediaSessionManager::class.java)?.removeOnActiveSessionsChangedListener(it) }
-        }
-        sessionListener = null
+        IslandStateBus.withdraw(ID)
     }
 
-    private fun bind(manager: MediaSessionManager, sessions: List<MediaController>?) {
-        val playing = sessions?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-        val pick = playing ?: sessions?.firstOrNull() ?: lastSession
+    /** Asked every tick, so access granted later and a switch between players are both picked up. */
+    private fun refresh() {
+        val manager = context.getSystemService(MediaSessionManager::class.java) ?: return
+        val listener = ComponentName(context, IslandNotificationListener::class.java)
+        val sessions = runCatching { manager.getActiveSessions(listener) }.getOrDefault(emptyList())
+        val pick = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull { it.sessionToken == controller?.sessionToken }
+            ?: sessions.firstOrNull()
         if (pick?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
             controller = pick
             controller?.registerCallback(callback, handler)
+            pausedSince = 0L
         }
         publish()
     }
@@ -86,7 +76,7 @@ class MediaSource(private val context: Context) {
     private fun publish() {
         val c = controller
         if (c == null) {
-            lastSession?.let { if (it.playbackState?.state != PlaybackState.STATE_PLAYING) IslandStateBus.withdraw(ID) }
+            IslandStateBus.withdraw(ID)
             return
         }
         val state = c.playbackState
@@ -100,7 +90,12 @@ class MediaSource(private val context: Context) {
             return
         }
         val playing = state?.state == PlaybackState.STATE_PLAYING
-        if (playing) lastSession = c
+        val now = SystemClock.elapsedRealtime()
+        if (playing) pausedSince = 0L else if (pausedSince == 0L) pausedSince = now
+        if (!playing && now - pausedSince > PAUSE_LIMIT_MS) {
+            IslandStateBus.withdraw(ID)
+            return
+        }
         IslandStateBus.publish(
             MediaActivity(
                 id = ID,
@@ -146,7 +141,7 @@ class MediaSource(private val context: Context) {
 
     companion object {
         const val ID = "media"
-        private const val TAG = "IslandMedia"
         private const val TICK_MS = 1000L
+        private const val PAUSE_LIMIT_MS = 60_000L
     }
 }

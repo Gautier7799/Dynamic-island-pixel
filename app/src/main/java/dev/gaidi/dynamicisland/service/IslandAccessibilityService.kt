@@ -1,0 +1,343 @@
+package dev.gaidi.dynamicisland.service
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.os.BatteryManager
+import android.os.Build
+import android.telecom.TelecomManager
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.gaidi.dynamicisland.geometry.CameraHole
+import dev.gaidi.dynamicisland.geometry.IslandGeometry
+import dev.gaidi.dynamicisland.model.CallActivity
+import dev.gaidi.dynamicisland.model.CallState
+import dev.gaidi.dynamicisland.model.IslandActivity
+import dev.gaidi.dynamicisland.model.IslandResolver
+import dev.gaidi.dynamicisland.model.IslandSettings
+import dev.gaidi.dynamicisland.model.MediaActivity
+import dev.gaidi.dynamicisland.model.NotificationActivity
+import dev.gaidi.dynamicisland.model.NotificationItem
+import dev.gaidi.dynamicisland.settings.Prefs
+import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
+import dev.gaidi.dynamicisland.sources.call.CallSource
+import dev.gaidi.dynamicisland.sources.media.MediaSource
+import dev.gaidi.dynamicisland.sources.notify.IslandNotificationListener
+import dev.gaidi.dynamicisland.ui.IslandAction
+import dev.gaidi.dynamicisland.ui.IslandOverlay
+import dev.gaidi.dynamicisland.ui.PillSpec
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/**
+ * Hosts the island. An accessibility overlay is the only window an app can put above the status bar
+ * and still receive touches; an ordinary app overlay sits under it. No screen content is read.
+ */
+class IslandAccessibilityService :
+    AccessibilityService(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+
+    private val registry = LifecycleRegistry(this)
+    private val savedState = SavedStateRegistryController.create(this)
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
+    override val viewModelStore = ViewModelStore()
+
+    private var scope = MainScope()
+    private var window: ComposeView? = null
+    private lateinit var params: WindowManager.LayoutParams
+    private lateinit var windows: WindowManager
+    private val media by lazy { MediaSource(this) }
+    private val calls by lazy { CallSource(this) }
+
+    private var running by mutableStateOf<List<IslandActivity>>(emptyList())
+    private var banner by mutableStateOf<NotificationActivity?>(null)
+    private var userExpanded by mutableStateOf(false)
+    private var settings by mutableStateOf(IslandSettings())
+    private var hole by mutableStateOf<CameraHole?>(null)
+    private var screenWidthPx by mutableStateOf(0f)
+    private var bannerJob: Job? = null
+    private var lastBanner: Any? = null
+
+    private val main: IslandActivity?
+        get() {
+            val first = running.firstOrNull()
+            val ringing = first is CallActivity && first.state == CallState.Incoming
+            return if (ringing) first else banner ?: first
+        }
+
+    private val expanded: Boolean
+        get() {
+            val shown = main ?: return false
+            return userExpanded || shown is NotificationActivity ||
+                (shown is CallActivity && shown.state == CallState.Incoming)
+        }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_POWER_CONNECTED) showCharging()
+            place()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        savedState.performRestore(null)
+        registry.currentState = Lifecycle.State.CREATED
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        windows = getSystemService(WindowManager::class.java)
+        registry.currentState = Lifecycle.State.RESUMED
+        registerReceiver(
+            receiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+            },
+        )
+        Control.attach(media, calls)
+        media.start()
+        calls.start()
+        LiveActivityEngine.start()
+        attachWindow()
+        scope.launch {
+            combine(IslandStateBus.activities, Prefs.of(this@IslandAccessibilityService).settings) { a, s -> a to s }
+                .collect { (activities, next) ->
+                    settings = next
+                    val visible = activities.values
+                        .filter { next.enabled(it.kind) && IslandResolver.worthShowing(it) }
+                        .sortedBy { it.kind.ordinal }
+                    if (visible.firstOrNull { it !is NotificationActivity }?.id != running.firstOrNull()?.id) {
+                        userExpanded = false
+                    }
+                    running = visible.filter { it !is NotificationActivity }
+                    onBanner(visible.filterIsInstance<NotificationActivity>().firstOrNull())
+                    place()
+                }
+        }
+    }
+
+    /** A notification drops down for a few seconds and leaves, as a banner does on iOS. */
+    private fun onBanner(next: NotificationActivity?) {
+        if (next == null) {
+            banner = null
+            lastBanner = null
+            bannerJob?.cancel()
+            return
+        }
+        val stamp = next.id to next.current
+        if (stamp == lastBanner) return
+        lastBanner = stamp
+        banner = next
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            delay(BANNER_MS)
+            IslandStateBus.withdraw(next.id)
+        }
+    }
+
+    private fun showCharging() {
+        val level = getSystemService(BatteryManager::class.java)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val item = NotificationItem("charging", "Charging", "$level%", System.currentTimeMillis())
+        IslandStateBus.publish(
+            NotificationActivity(id = "notify:charging", packageName = packageName, appLabel = "Battery", items = listOf(item)),
+        )
+    }
+
+    /** Called by the settings screen after a permission or the on/off switch changed. */
+    fun refresh() {
+        calls.stop()
+        calls.start()
+        place()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachWindow() {
+        params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
+        val view = ComposeView(this)
+        view.setViewTreeLifecycleOwner(this)
+        view.setViewTreeSavedStateRegistryOwner(this)
+        view.setViewTreeViewModelStoreOwner(this)
+        view.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_OUTSIDE) userExpanded = false
+            false
+        }
+        view.setContent {
+            val shown = main
+            IslandOverlay(
+                activity = shown,
+                second = if (expanded) null else running.firstOrNull { it.id != shown?.id },
+                expanded = expanded,
+                hole = hole,
+                screenWidthPx = screenWidthPx,
+                pill = PillSpec(
+                    auto = settings.autoSize,
+                    widthDp = settings.pillWidthDp.toFloat(),
+                    heightDp = settings.pillHeightDp.toFloat(),
+                    topGapDp = settings.topGapDp.toFloat(),
+                    xOffsetDp = settings.xOffsetDp.toFloat(),
+                ),
+                onAction = ::onAction,
+            )
+        }
+        window = view
+        place()
+        runCatching { windows.addView(view, params) }
+    }
+
+    /** Puts the window on the camera hole, and hides it where it does not belong. */
+    private fun place() {
+        val view = window ?: return
+        val metrics = windows.maximumWindowMetrics
+        screenWidthPx = metrics.bounds.width().toFloat()
+        hole = readCameraHole(windows)
+        val density = resources.displayMetrics.density
+        val bounds = IslandGeometry.compact(
+            hole, screenWidthPx, density,
+            widthDp = settings.pillWidthDp.toFloat(),
+            heightDp = settings.pillHeightDp.toFloat(),
+            topGapDp = settings.topGapDp.toFloat(),
+            xOffsetDp = settings.xOffsetDp.toFloat(),
+            auto = settings.autoSize,
+        )
+        // The second activity's bubble hangs to the right, so the window shifts to keep the pill centred.
+        val bubble = if (!expanded && running.size > 1) (bounds.height + 6 * density) / 2f else 0f
+        val shift = if (settings.autoSize) 0f else settings.xOffsetDp * density
+        params.x = (shift + bubble).toInt()
+        params.y = bounds.top.toInt()
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        // Hidden on the lock screen so that notification text is never shown there.
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val show = Prefs.of(this).enabled && portrait && !locked
+        view.visibility = if (show) View.VISIBLE else View.GONE
+        if (view.isAttachedToWindow) runCatching { windows.updateViewLayout(view, params) }
+    }
+
+    private fun onAction(action: IslandAction) {
+        when (action) {
+            IslandAction.ToggleExpanded -> {
+                userExpanded = !expanded
+                banner?.let { IslandStateBus.withdraw(it.id) }
+            }
+            IslandAction.Open -> open(main)
+            IslandAction.OpenSecond -> open(running.getOrNull(1))
+            else -> Control.perform(action, main) { userExpanded = false }
+        }
+        place()
+    }
+
+    /** A tap goes to the app behind the activity, as on iOS. */
+    private fun open(activity: IslandActivity?) {
+        runCatching {
+            when (activity) {
+                is MediaActivity -> packageManager.getLaunchIntentForPackage(activity.packageName)
+                    ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                is CallActivity -> getSystemService(TelecomManager::class.java).showInCallScreen(false)
+                is NotificationActivity -> {
+                    IslandNotificationListener.intents[activity.current?.key]?.let { pending ->
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                            )
+                            pending.send(this, 0, null, null, null, null, options.toBundle())
+                        } else {
+                            pending.send()
+                        }
+                    }
+                    IslandStateBus.withdraw(activity.id)
+                }
+                null -> Unit
+                else -> userExpanded = true
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        place()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        shutDown()
+        return false
+    }
+
+    override fun onDestroy() {
+        shutDown()
+        super.onDestroy()
+    }
+
+    private fun shutDown() {
+        val view = window ?: return
+        window = null
+        instance = null
+        scope.cancel()
+        scope = MainScope()
+        runCatching { unregisterReceiver(receiver) }
+        runCatching { windows.removeView(view) }
+        media.stop()
+        calls.stop()
+        Control.attach(null, null)
+        registry.currentState = Lifecycle.State.DESTROYED
+    }
+
+    companion object {
+        private const val BANNER_MS = 4500L
+
+        @SuppressLint("StaticFieldLeak")
+        var instance: IslandAccessibilityService? = null
+            private set
+    }
+}
