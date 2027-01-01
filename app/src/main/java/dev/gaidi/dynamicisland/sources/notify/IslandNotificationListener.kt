@@ -43,6 +43,7 @@ class IslandNotificationListener : NotificationListenerService() {
         if (seen.put(sbn.key, stamp) == stamp) return
 
         val label = appLabel(sbn.packageName)
+        val icon = appIcon(sbn.packageName)
         val shown = Privacy.shown(
             title, text, label,
             Prefs.of(this).read().hideNotificationContent,
@@ -57,8 +58,8 @@ class IslandNotificationListener : NotificationListenerService() {
                 packageName = sbn.packageName,
                 appLabel = label,
                 items = listOf(NotificationItem(sbn.key, shown.title, shown.text, sbn.postTime)),
-                artwork = appIcon(sbn.packageName),
-                accent = Accent.of(appIcon(sbn.packageName)),
+                artwork = icon,
+                accent = Accent.of(icon),
             ),
         )
     }

@@ -14,8 +14,16 @@ object Accent {
     /** No picture, or one with no hue worth wearing. */
     const val NONE = -1
 
-    fun of(bitmap: Bitmap?, fallback: Int = NONE): Int {
-        if (bitmap == null || bitmap.width < 2 || bitmap.height < 2) return fallback
+    fun of(source: Bitmap?, fallback: Int = NONE): Int {
+        // A hardware bitmap or a recycled one throws when read, and an icon is not worth a crash.
+        val bitmap = runCatching {
+            when {
+                source == null || source.isRecycled -> null
+                source.config == Bitmap.Config.HARDWARE -> source.copy(Bitmap.Config.ARGB_8888, false)
+                else -> source
+            }
+        }.getOrNull() ?: return fallback
+        if (bitmap.width < 2 || bitmap.height < 2) return fallback
         val step = maxOf(1, minOf(bitmap.width, bitmap.height) / 16)
         var red = 0L
         var green = 0L
@@ -44,6 +52,6 @@ object Accent {
         Color.colorToHSV(Color.rgb((red / count).toInt(), (green / count).toInt(), (blue / count).toInt()), hsv)
         hsv[1] = (hsv[1] * 1.15f).coerceAtMost(1f)
         hsv[2] = hsv[2].coerceAtLeast(0.85f)
-        return Color.HSVToColor(hsv)
+        return runCatching { Color.HSVToColor(hsv) }.getOrDefault(fallback)
     }
 }

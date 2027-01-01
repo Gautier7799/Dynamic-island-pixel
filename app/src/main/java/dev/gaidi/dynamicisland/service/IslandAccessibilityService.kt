@@ -91,6 +91,7 @@ class IslandAccessibilityService :
     private var screenWidthPx by mutableStateOf(0f)
     private var bannerJob: Job? = null
     private var chargingJob: Job? = null
+    private var placing = false
     private var lastBanner: Any? = null
 
     private val main: IslandActivity?
@@ -267,6 +268,16 @@ class IslandAccessibilityService :
     /** Puts the window on the camera hole, and hides it where it does not belong. */
     private fun place() {
         val view = window ?: return
+        if (placing) return
+        placing = true
+        try {
+            placeWindow(view)
+        } finally {
+            placing = false
+        }
+    }
+
+    private fun placeWindow(view: View) {
         // The broadcast is not the only word on the matter: a charger pulled while the service was
         // restarted, or one removed during a doze, would otherwise leave the bolt on the screen.
         if (main is ChargingActivity && !chargingNow()) {
