@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
+import dev.gaidi.dynamicisland.model.ActivityKind
 import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.CountdownActivity
@@ -124,8 +125,11 @@ fun IslandOverlay(
     )
     val height = (compact.height / density).dp
     val idleWidth = (compact.width / density).dp
-    val activeWidth = idleWidth + 28.dp
+    val activeWidth = idleWidth + if (second != null) 46.dp else 28.dp
     val expandedWidth = (wide.width / density).dp
+    // The shape is exactly as tall as the window the service opened for it, so the panel can never
+    // spill out of the black capsule the way it did when the two sizes were decided separately.
+    val panelHeight = IslandGeometry.panelWindowHeightDp(activity?.kind ?: ActivityKind.Notification).dp
 
     var clocks by remember { mutableStateOf(Clocks(System.currentTimeMillis(), SystemClock.elapsedRealtime())) }
     LaunchedEffect(activity?.id, second?.id, expanded) {
@@ -136,60 +140,57 @@ fun IslandOverlay(
     }
 
     val haptics = LocalHapticFeedback.current
+    val shapeSpring = spring<Dp>(dampingRatio = 0.72f, stiffness = 380f)
+    val shapeWidth by animateDpAsState(
+        targetValue = if (expanded) expandedWidth else if (activity == null) idleWidth else activeWidth,
+        animationSpec = shapeSpring,
+        label = "width",
+    )
+    val shapeHeight by animateDpAsState(
+        targetValue = if (expanded) panelHeight else height,
+        animationSpec = shapeSpring,
+        label = "height",
+    )
     val radius by animateDpAsState(if (expanded) 40.dp else height / 2, label = "radius")
 
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(radius))
-                .background(IslandBlack)
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { if (!expanded) onAction(IslandAction.Open) },
-                    onLongClick = {
-                        if (!expanded && activity != null) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onAction(IslandAction.ToggleExpanded)
-                        }
-                    },
+    Box(
+        modifier = modifier
+            .size(shapeWidth, shapeHeight)
+            .clip(RoundedCornerShape(radius))
+            .background(IslandBlack)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { if (!expanded) onAction(IslandAction.Open) },
+                onLongClick = {
+                    if (!expanded && activity != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onAction(IslandAction.ToggleExpanded)
+                    }
+                },
+            )
+            .pointerInput(expanded) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (expanded && dragged < -20f) onAction(IslandAction.ToggleExpanded) },
+                    onVerticalDrag = { _, amount -> dragged += amount },
                 )
-                .pointerInput(expanded) {
-                    var dragged = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onDragEnd = { if (expanded && dragged < -20f) onAction(IslandAction.ToggleExpanded) },
-                        onVerticalDrag = { _, amount -> dragged += amount },
-                    )
-                },
-        ) {
-            AnimatedContent(
-                targetState = expanded to activity,
-                // Keyed by identity: a new song position must not restart the animation.
-                contentKey = { it.first to it.second?.id },
-                transitionSpec = {
-                    fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(90)) using
-                        SizeTransform { _, _ -> spring(dampingRatio = 0.72f, stiffness = 380f) }
-                },
-                contentAlignment = Alignment.TopCenter,
-                label = "island",
-            ) { (open, shown) ->
-                when {
-                    shown == null -> Box(Modifier.size(idleWidth, height))
-                    open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction)
-                    else -> CompactIsland(shown, clocks, activeWidth, height)
-                }
+            },
+    ) {
+        AnimatedContent(
+            targetState = expanded to activity,
+            // Keyed by identity: a new song position must not restart the animation.
+            contentKey = { it.first to it.second?.id },
+            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(90)) },
+            contentAlignment = Alignment.Center,
+            label = "island",
+        ) { (open, shown) ->
+            when {
+                shown == null -> Unit
+                open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction)
+                else -> CompactIsland(shown, second, clocks, shapeWidth, height)
             }
-        }
-        if (second != null) {
-            Box(
-                Modifier
-                    .size(height)
-                    .clip(CircleShape)
-                    .background(IslandBlack)
-                    .clickable { onAction(IslandAction.OpenSecond) },
-                contentAlignment = Alignment.Center,
-            ) { Leading(second, clocks) }
         }
     }
 }
@@ -212,13 +213,19 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
 
 /** One indicator at each end, and the camera's room left empty between them. */
 @Composable
-private fun CompactIsland(activity: IslandActivity, clocks: Clocks, width: Dp, height: Dp) {
+private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clocks: Clocks, width: Dp, height: Dp) {
     Row(
         modifier = Modifier.width(width).height(height).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Leading(activity, clocks)
+        if (second != null) {
+            // Two live activities share the capsule the way iOS shares it around the sensor: one
+            // indicator at each end. The reading is dropped, because there is no room for words.
+            Leading(second, clocks)
+            return@Row
+        }
         val reading = when (activity) {
             is CallActivity -> activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }.orEmpty()
             is CountdownActivity -> TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0))
@@ -257,7 +264,9 @@ private fun ExpandedIsland(
             .width(width)
             .padding(start = 16.dp, end = 16.dp, top = cameraRoom, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(Modifier.weight(1f))
         when (activity) {
             is MediaActivity -> MediaPanel(activity, clocks.elapsed, onAction)
             is CallActivity -> CallPanel(activity, clocks.wall, onAction)
@@ -266,6 +275,7 @@ private fun ExpandedIsland(
             is NotificationActivity -> NotificationPanel(activity, onAction)
             is WeatherActivity -> WeatherPanel(activity)
         }
+        Spacer(Modifier.weight(1f))
         CollapseHandle { onAction(IslandAction.ToggleExpanded) }
     }
 }

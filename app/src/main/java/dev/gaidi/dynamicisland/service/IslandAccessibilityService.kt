@@ -254,10 +254,10 @@ class IslandAccessibilityService :
             xOffsetDp = settings.xOffsetDp.toFloat(),
             auto = settings.autoSize,
         )
-        // The second activity's bubble hangs to the right, so the window shifts to keep the pill centred.
-        val bubble = if (!expanded && running.size > 1) (bounds.height + 6 * density) / 2f else 0f
+        // Nothing hangs beside the pill any more — a second activity sits inside it — so the window
+        // stays centred on the camera hole.
         val shift = if (settings.autoSize) 0f else settings.xOffsetDp * density
-        params.x = (shift + bubble).toInt()
+        params.x = shift.toInt()
         params.y = bounds.top.toInt()
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         // Hidden on the lock screen so that notification text is never shown there.
