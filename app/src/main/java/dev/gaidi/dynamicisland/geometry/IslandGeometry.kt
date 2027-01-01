@@ -63,21 +63,30 @@ object IslandGeometry {
     const val HIG_EXPANDED_MIN_HEIGHT_DP = 84f
     const val HIG_EXPANDED_MAX_HEIGHT_DP = 160f
 
+    /** Apple insets the expanded content by 20 pt, and its corners are drawn to read concentrically. */
+    const val HIG_EXPANDED_PADDING_DP = 20f
+    const val HIG_EXPANDED_RADIUS_DP = 44f
+
     /** Apple's expanded width, which is also the widest the panel is ever drawn. */
     const val EXPANDED_MAX_WIDTH_DP = 371f
 
     /**
-     * How tall the overlay window is while a panel of this kind is open. The shape inside animates to
-     * its own height, so the window only has to be big enough; resizing it every frame is what made
-     * the opening stutter.
+     * How tall the window is before the panel has reported its own height. Apple caps an expanded
+     * live activity at 160 pt, and the shape is fitted to the measured content inside that range.
      */
     fun panelWindowHeightDp(kind: ActivityKind): Float = when (kind) {
         ActivityKind.Call -> 140f
         ActivityKind.Timer -> 132f
-        ActivityKind.Media -> 214f
+        ActivityKind.Media -> HIG_EXPANDED_MAX_HEIGHT_DP
         ActivityKind.Notification -> 180f
         ActivityKind.Weather -> 150f
     }
+
+    /** The height the shape itself takes, once the panel has been measured. */
+    fun expandedHeightDp(measuredDp: Float): Float = measuredDp.coerceIn(
+        HIG_EXPANDED_MIN_HEIGHT_DP,
+        HIG_EXPANDED_MAX_HEIGHT_DP,
+    )
 
     /** Apple's compact island translated to this phone: the hole plus the published side twice. */
     fun iosCompactWidthDp(hole: CameraHole?, density: Float): Float =

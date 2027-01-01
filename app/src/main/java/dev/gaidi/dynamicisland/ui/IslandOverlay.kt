@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -151,7 +153,10 @@ fun IslandOverlay(
         animationSpec = shapeSpring,
         label = "height",
     )
-    val radius by animateDpAsState(if (expanded) 40.dp else height / 2, label = "radius")
+    val radius by animateDpAsState(
+        if (expanded) IslandGeometry.HIG_EXPANDED_RADIUS_DP.dp else height / 2,
+        label = "radius",
+    )
 
     Box(
         modifier = modifier
@@ -261,14 +266,21 @@ private fun ExpandedIsland(
     cameraRoom: Dp,
     onAction: (IslandAction) -> Unit,
 ) {
+    // Apple's own inset is 20 pt, and the camera keeps its room at the top. The panel fills the shape
+    // it was given, so nothing is left hanging in an empty black band — the layout Apple ships has no
+    // drag handle either, so that is gone: a swipe up or a tap closes the island.
     Column(
         modifier = Modifier
             .width(width)
-            .padding(start = 16.dp, end = 16.dp, top = cameraRoom, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .fillMaxHeight()
+            .padding(
+                start = IslandGeometry.HIG_EXPANDED_PADDING_DP.dp,
+                end = IslandGeometry.HIG_EXPANDED_PADDING_DP.dp,
+                top = cameraRoom + 6.dp,
+                bottom = IslandGeometry.HIG_EXPANDED_PADDING_DP.dp,
+            ),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Spacer(Modifier.weight(1f))
         when (activity) {
             is MediaActivity -> MediaPanel(activity, clocks.elapsed, onAction)
             is CallActivity -> CallPanel(activity, clocks.wall, onAction)
@@ -277,21 +289,6 @@ private fun ExpandedIsland(
             is NotificationActivity -> NotificationPanel(activity, onAction)
             is WeatherActivity -> WeatherPanel(activity)
         }
-        Spacer(Modifier.weight(1f))
-        CollapseHandle { onAction(IslandAction.ToggleExpanded) }
-    }
-}
-
-@Composable
-private fun CollapseHandle(onCollapse: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(width = 40.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color(0xFF3A3A3C))
-                .clickable { onCollapse() },
-        )
     }
 }
 

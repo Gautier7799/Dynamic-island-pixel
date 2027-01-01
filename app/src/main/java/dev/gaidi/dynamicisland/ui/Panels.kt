@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -116,58 +117,74 @@ internal fun IslandButton(
 
 @Composable
 internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Artwork(media.artwork, size = 54.dp, corner = 12.dp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = media.title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = media.artist.ifBlank { media.appLabel },
-                color = IslandDim,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPrevious) }) {
-                SkipGlyph(Modifier.size(12.dp), forward = false)
-            }
-            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPlayPause) }) {
-                if (media.isPlaying) PauseGlyph(Modifier.size(11.dp)) else PlayGlyph(Modifier.size(11.dp))
-            }
-            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaNext) }) {
-                SkipGlyph(Modifier.size(12.dp), forward = true)
-            }
-        }
-    }
-    if (media.durationMs > 0) {
-        val progress = media.progressAt(nowElapsed)
-        Column {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF2C2C2E)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(progress.coerceIn(0.001f, 1f))
-                        .height(3.dp)
-                        .background(Color.White),
+    // Two bands, the way Apple arranges a media live activity: the artwork, the title and the
+    // transport at the top, the scrubber on its own at the bottom.
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Artwork(media.artwork, size = 44.dp, corner = 10.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = media.title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = media.artist.ifBlank { media.appLabel },
+                    color = IslandDim,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(TimeFormat.duration(media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
-                Text("-" + TimeFormat.duration(media.durationMs - media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPrevious) }) {
+                    SkipGlyph(Modifier.size(12.dp), forward = false)
+                }
+                IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPlayPause) }) {
+                    if (media.isPlaying) PauseGlyph(Modifier.size(11.dp)) else PlayGlyph(Modifier.size(11.dp))
+                }
+                IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaNext) }) {
+                    SkipGlyph(Modifier.size(12.dp), forward = true)
+                }
+            }
+        }
+        if (media.durationMs > 0) {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF2C2C2E)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(media.progressAt(nowElapsed).coerceIn(0.001f, 1f))
+                            .height(3.dp)
+                            .background(Color.White),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(TimeFormat.duration(media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
+                    Text(
+                        "-" + TimeFormat.duration(media.durationMs - media.positionAt(nowElapsed)),
+                        color = IslandDim,
+                        fontSize = 10.sp,
+                    )
+                }
             }
         }
     }
