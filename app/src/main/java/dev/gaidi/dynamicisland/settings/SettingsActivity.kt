@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.BuildConfig
+import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandSettings
 import dev.gaidi.dynamicisland.service.IslandService
 import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
@@ -122,15 +123,42 @@ class SettingsActivity : ComponentActivity() {
                     )
                 }
 
-                Section("Island size") {
-                    Text("${settings.sizePercent}%", color = Color.White, fontSize = 13.sp)
-                    Slider(
-                        value = settings.sizePercent.coerceIn(70, 120).toFloat(),
-                        onValueChange = { settings = write(prefs, settings.copy(sizePercent = it.toInt())) },
-                        valueRange = 70f..120f,
+                Section("Capsule") {
+                    NumberSlider(
+                        label = "Width",
+                        value = settings.pillWidthDp,
+                        range = IslandGeometry.MIN_WIDTH_DP..IslandGeometry.MAX_WIDTH_DP,
+                        onChange = { settings = write(prefs, settings.copy(pillWidthDp = it)) },
                     )
+                    NumberSlider(
+                        label = "Height",
+                        value = settings.pillHeightDp,
+                        range = IslandGeometry.MIN_HEIGHT_DP..IslandGeometry.MAX_HEIGHT_DP,
+                        onChange = { settings = write(prefs, settings.copy(pillHeightDp = it)) },
+                    )
+                    NumberSlider(
+                        label = "Distance from the top",
+                        value = settings.topGapDp,
+                        range = IslandGeometry.MIN_TOP_GAP_DP..IslandGeometry.MAX_TOP_GAP_DP,
+                        onChange = { settings = write(prefs, settings.copy(topGapDp = it)) },
+                    )
+                    NumberSlider(
+                        label = "Sideways",
+                        value = settings.xOffsetDp,
+                        range = IslandGeometry.MIN_X_OFFSET_DP..IslandGeometry.MAX_X_OFFSET_DP,
+                        onChange = { settings = write(prefs, settings.copy(xOffsetDp = it)) },
+                    )
+                    Button(
+                        onClick = {
+                            settings = write(
+                                prefs,
+                                settings.copy(pillWidthDp = 96, pillHeightDp = 38, topGapDp = 4, xOffsetDp = 0),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Reset the capsule") }
                     Text(
-                        text = "100% is the pill iOS draws on this screen: as wide as the camera hole plus a little air, so the clock and the signal icons keep their room.",
+                        text = "The island is never drawn smaller than your camera hole: raise the height and it grows under the hole, lower it and it stops at the hole.",
                         color = Color(0xFF8E8E93),
                         fontSize = 12.sp,
                     )
@@ -208,6 +236,26 @@ class SettingsActivity : ComponentActivity() {
         ) {
             Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             content()
+        }
+    }
+
+    @Composable
+    private fun NumberSlider(
+        label: String,
+        value: Int,
+        range: ClosedFloatingPointRange<Float>,
+        onChange: (Int) -> Unit,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, color = Color.White, fontSize = 14.sp)
+                Text("${value}dp", color = Color(0xFF8E8E93), fontSize = 13.sp)
+            }
+            Slider(
+                value = value.toFloat().coerceIn(range.start, range.endInclusive),
+                onValueChange = { onChange(it.toInt()) },
+                valueRange = range,
+            )
         }
     }
 

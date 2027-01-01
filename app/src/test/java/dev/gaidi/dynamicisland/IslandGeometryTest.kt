@@ -15,7 +15,7 @@ class IslandGeometryTest {
 
     @Test
     fun compactPillCoversTheCameraHole() {
-        val island = IslandGeometry.compact(hole, screenWidth, density)
+        val island = IslandGeometry.compact(hole, screenWidth, density, topGapDp = 0f)
         assertTrue("left edge ${island.left} must be left of the hole", island.left < hole.left)
         assertTrue("right edge ${island.right} must be right of the hole", island.right > hole.left + hole.width)
         assertTrue("top ${island.top} must be above the hole", island.top <= hole.top)
@@ -59,7 +59,7 @@ class IslandGeometryTest {
     fun noCutoutStillLeavesACentredPill() {
         val island = IslandGeometry.compact(hole = null, screenWidthPx = screenWidth, density = density)
         assertEquals(screenWidth / 2f, island.centerX, 0.5f)
-        assertEquals(0f, island.top, 0.01f)
+        assertEquals(IslandGeometry.dp(IslandGeometry.DEFAULT_TOP_GAP_DP, density), island.top, 0.5f)
     }
 
     @Test
@@ -80,11 +80,44 @@ class IslandGeometryTest {
     }
 
     @Test
-    fun scaleGrowsTheWholeShape() {
+    fun theUserCanMakeTheCapsuleWiderOrTaller() {
         val normal = IslandGeometry.compact(hole, screenWidth, density)
-        val big = IslandGeometry.compact(hole, screenWidth, density, scale = 1.3f)
+        val big = IslandGeometry.compact(hole, screenWidth, density, widthDp = 150f, heightDp = 52f)
         assertTrue(big.width > normal.width)
         assertTrue(big.height > normal.height)
         assertEquals(normal.centerX, big.centerX, 0.5f)
+        assertEquals(big.height / 2f, big.cornerRadius, 0.01f)
+    }
+
+    @Test
+    fun aCapsuleTooSmallForTheHoleIsGrownToHideIt() {
+        val tiny = IslandGeometry.compact(hole, screenWidth, density, widthDp = 40f, heightDp = 20f)
+        assertTrue("width ${tiny.width} must still cover the hole", tiny.width > hole.width)
+        assertTrue("height ${tiny.height} must still cover the hole", tiny.height >= hole.height)
+    }
+
+    @Test
+    fun aLowerPillStillKeepsTheHoleInsideIt() {
+        val lifted = IslandGeometry.compact(hole, screenWidth, density, topGapDp = 12f)
+        assertTrue("bottom ${lifted.bottom} must reach past the hole", lifted.bottom >= hole.bottom)
+    }
+
+    @Test
+    fun theTopGapLiftsTheCapsuleOffTheTopEdge() {
+        val glued = IslandGeometry.compact(hole, screenWidth, density, topGapDp = 0f)
+        val lifted = IslandGeometry.compact(hole, screenWidth, density, topGapDp = 12f)
+        assertEquals(IslandGeometry.dp(12f, density), lifted.top - glued.top, 0.5f)
+        assertTrue(lifted.top > 0f)
+    }
+
+    @Test
+    fun theSidewaysShiftMovesTheCapsuleButNeverOffTheScreen() {
+        val moved = IslandGeometry.compact(hole, screenWidth, density, xOffsetDp = 20f)
+        val normal = IslandGeometry.compact(hole, screenWidth, density)
+        assertEquals(IslandGeometry.dp(20f, density), moved.left - normal.left, 0.5f)
+
+        val far = IslandGeometry.compact(hole, screenWidth, density, xOffsetDp = 400f)
+        assertTrue(far.left >= 0f)
+        assertTrue(far.right <= screenWidth + 0.5f)
     }
 }

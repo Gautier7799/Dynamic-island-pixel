@@ -109,8 +109,11 @@ data class IslandSettings(
     val media: Boolean = true,
     val notification: Boolean = true,
     val hideNotificationContent: Boolean = false,
-    /** Percent of the resting size; 100 is the pill iOS would draw on this screen. */
-    val sizePercent: Int = 100,
+    /** The resting capsule, in dp: width, height, distance from the top edge, sideways shift. */
+    val pillWidthDp: Int = 96,
+    val pillHeightDp: Int = 38,
+    val topGapDp: Int = 4,
+    val xOffsetDp: Int = 0,
 ) {
     fun enabled(kind: ActivityKind): Boolean = when (kind) {
         ActivityKind.Call -> call

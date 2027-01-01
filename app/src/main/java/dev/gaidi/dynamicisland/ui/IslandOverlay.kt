@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +67,14 @@ internal val IslandBlue = Color(0xFF0A84FF)
 internal val IslandRed = Color(0xFFFF453A)
 internal val IslandOrange = Color(0xFFFF9F0A)
 
+/** The capsule as the user set it, in dp. */
+data class PillSpec(
+    val widthDp: Float = IslandGeometry.COMPACT_MIN_WIDTH_DP,
+    val heightDp: Float = IslandGeometry.COMPACT_HEIGHT_DP,
+    val topGapDp: Float = IslandGeometry.DEFAULT_TOP_GAP_DP,
+    val xOffsetDp: Float = 0f,
+)
+
 /** The clock the island draws with: wall clock for calls, elapsed time for timers and music. */
 private data class Clocks(val wall: Long, val elapsed: Long)
 
@@ -86,19 +95,34 @@ fun IslandOverlay(
     hole: CameraHole?,
     screenWidthPx: Float,
     topInsetPx: Float,
-    scale: Float,
+    pill: PillSpec,
     onAction: (IslandAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
-    val compact = IslandGeometry.compact(hole, screenWidthPx, density, scale)
-    val wide = IslandGeometry.expanded(hole, screenWidthPx, density, contentHeightPx = 0f, scale)
+    val compact = IslandGeometry.compact(
+        hole, screenWidthPx, density,
+        widthDp = pill.widthDp,
+        heightDp = pill.heightDp,
+        topGapDp = pill.topGapDp,
+        xOffsetDp = pill.xOffsetDp,
+    )
+    val wide = IslandGeometry.expanded(
+        hole, screenWidthPx, density,
+        contentHeightPx = 0f,
+        widthDp = pill.widthDp,
+        heightDp = pill.heightDp,
+        topGapDp = pill.topGapDp,
+        xOffsetDp = pill.xOffsetDp,
+    )
 
     val compactWidth = (compact.width / density).dp
     val compactHeight = (compact.height / density).dp
     val expandedWidth = (wide.width / density).dp
-    // With a hole the pill sits on it and hides it; without one it starts under the status bar.
-    val top = ((if (hole != null) compact.top else topInsetPx) / density).dp
+    // With a hole the pill sits on it and hides it, plus the gap the user chose; without one it
+    // starts under the status bar.
+    val top = ((if (hole != null) compact.top else topInsetPx + compact.top) / density).dp
+    val shift = pill.xOffsetDp.dp
 
     var clocks by remember { mutableStateOf(Clocks(System.currentTimeMillis(), SystemClock.elapsedRealtime())) }
     LaunchedEffect(activity.id, expanded) {
@@ -112,6 +136,7 @@ fun IslandOverlay(
 
     Box(
         modifier = modifier
+            .offset(x = shift)
             .padding(top = top)
             .animateContentSize(animationSpec = tween(320))
             .clip(shape)

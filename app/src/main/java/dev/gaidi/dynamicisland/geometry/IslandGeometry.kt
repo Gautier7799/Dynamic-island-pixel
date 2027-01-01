@@ -3,9 +3,9 @@ package dev.gaidi.dynamicisland.geometry
 /**
  * Where the island sits on the screen, in pixels, and how round its corners are.
  *
- * Every number comes from the phone's own display cutout: the island is drawn to hug the camera
- * hole, never at a position guessed from another phone's screen. [IslandGeometry] is pure so the
- * arithmetic can be checked on the JVM (app/src/test).
+ * Every number comes from the phone's own display cutout plus the size the user chose: the island is
+ * drawn to hug the camera hole, never at a position guessed from another phone's screen.
+ * [IslandGeometry] is pure so the arithmetic can be checked on the JVM (app/src/test).
  */
 data class IslandBounds(
     val left: Float,
@@ -29,35 +29,51 @@ data class CameraHole(val left: Float, val top: Float, val width: Float, val hei
 
 object IslandGeometry {
 
-    /**
-     * The resting pill, in dp: a small shape around the sensor, the way iOS draws its island.
-     *
-     * Android's status bar carries more to the left and right than iOS does, so the pill is kept
-     * narrower than a strict copy of Apple's 32% of the screen: 96 dp on a Pixel 8 (about 23%) still
-     * reads as an island and never reaches the clock or the signal icons.
-     */
+    /** The resting pill as it is drawn before the user changes anything, in dp. */
     const val COMPACT_MIN_WIDTH_DP = 96f
-    const val COMPACT_HEIGHT_DP = 34f
-    const val HOLE_PADDING_DP = 4f
+    const val COMPACT_HEIGHT_DP = 38f
+
+    /** The air kept around the hole, and the gap that keeps the pill off the top edge of the screen. */
+    const val HOLE_PADDING_DP = 3f
+    const val DEFAULT_TOP_GAP_DP = 4f
+
     const val EXPANDED_MAX_WIDTH_DP = 380f
     const val SCREEN_MARGIN_DP = 8f
 
+    /** The size the settings screen offers, so the sliders and the drawing agree on the limits. */
+    const val MIN_WIDTH_DP = 70f
+    const val MAX_WIDTH_DP = 190f
+    const val MIN_HEIGHT_DP = 28f
+    const val MAX_HEIGHT_DP = 64f
+    const val MIN_TOP_GAP_DP = 0f
+    const val MAX_TOP_GAP_DP = 48f
+    const val MIN_X_OFFSET_DP = -60f
+    const val MAX_X_OFFSET_DP = 60f
+
     /**
-     * The resting island: a pill that covers the camera hole and grows to a readable minimum width.
-     *
-     * With no cutout reported (a phone without a hole, or an insets pass before layout) the pill is
-     * centred on the screen at the top, so the island still has a home.
+     * The resting island: the user's width and height, but never smaller than the camera hole it has
+     * to hide, centred on the hole (or on the screen when no cutout is reported), held [topGapDp]
+     * away from the top edge and moved [xOffsetDp] sideways.
      */
     fun compact(
         hole: CameraHole?,
         screenWidthPx: Float,
         density: Float,
-        scale: Float = 1f,
+        widthDp: Float = COMPACT_MIN_WIDTH_DP,
+        heightDp: Float = COMPACT_HEIGHT_DP,
+        topGapDp: Float = DEFAULT_TOP_GAP_DP,
+        xOffsetDp: Float = 0f,
     ): IslandBounds {
-        val height = heightAround(hole, density) * scale
-        val width = widthAround(hole, density, screenWidthPx) * scale
-        val top = if (hole != null) (hole.top - dp(HOLE_PADDING_DP, density) * scale).coerceAtLeast(0f) else 0f
-        val left = ((screenWidthPx - width) / 2f).coerceAtLeast(0f)
+        val pad = dp(HOLE_PADDING_DP, density)
+        val wanted = maxOf(dp(widthDp, density), if (hole != null) hole.width + 8 * pad else 0f)
+        val room = screenWidthPx - 2 * dp(SCREEN_MARGIN_DP, density)
+        val width = if (room > 0f) minOf(wanted, room) else wanted
+        val top = if (hole != null) (hole.top - pad).coerceAtLeast(0f) + dp(topGapDp, density) else dp(topGapDp, density)
+        // However far down the user moves the pill, it still grows enough to keep the hole inside it.
+        val overHole = if (hole != null) (hole.bottom + pad - top).coerceAtLeast(0f) else 0f
+        val height = maxOf(dp(heightDp, density), overHole)
+        val centred = (screenWidthPx - width) / 2f + dp(xOffsetDp, density)
+        val left = centred.coerceIn(0f, (screenWidthPx - width).coerceAtLeast(0f))
         return IslandBounds(left, top, width, height, height / 2f)
     }
 
@@ -67,35 +83,21 @@ object IslandGeometry {
         screenWidthPx: Float,
         density: Float,
         contentHeightPx: Float,
-        scale: Float = 1f,
+        widthDp: Float = COMPACT_MIN_WIDTH_DP,
+        heightDp: Float = COMPACT_HEIGHT_DP,
+        topGapDp: Float = DEFAULT_TOP_GAP_DP,
+        xOffsetDp: Float = 0f,
     ): IslandBounds {
+        val compact = compact(hole, screenWidthPx, density, widthDp, heightDp, topGapDp, xOffsetDp)
         val margin = dp(SCREEN_MARGIN_DP, density)
         val maxWidth = screenWidthPx - 2 * margin
-        val wanted = dp(EXPANDED_MAX_WIDTH_DP, density) * scale
-        val width = minOf(wanted, maxWidth).coerceAtLeast(minOf(maxWidth, dp(COMPACT_MIN_WIDTH_DP, density)))
-        val compactHeight = heightAround(hole, density) * scale
-        val height = (contentHeightPx + compactHeight).coerceAtLeast(compactHeight)
-        val top = if (hole != null) (hole.top - dp(HOLE_PADDING_DP, density) * scale).coerceAtLeast(0f) else 0f
-        val left = ((screenWidthPx - width) / 2f).coerceAtLeast(0f)
-        // The corner radius grows with the shape but never past a circle's, so the pill always reads as one shape.
-        val radius = minOf(height / 2f, dp(36f, density) * scale)
-        return IslandBounds(left, top, width, height, radius)
-    }
-
-    /** The pill must hide the hole with a little air around it, and never be thinner than the hole. */
-    private fun heightAround(hole: CameraHole?, density: Float): Float {
-        val pad = dp(HOLE_PADDING_DP, density)
-        val around = if (hole != null) hole.height + 2 * pad else 0f
-        return maxOf(dp(COMPACT_HEIGHT_DP, density), around)
-    }
-
-    private fun widthAround(hole: CameraHole?, density: Float, screenWidthPx: Float): Float {
-        val pad = dp(HOLE_PADDING_DP, density)
-        val around = if (hole != null) hole.width + 12 * pad else 0f
-        val wanted = maxOf(dp(COMPACT_MIN_WIDTH_DP, density), around)
-        // On a narrow screen the pill still fits, with the margins the expanded shape uses.
-        val room = screenWidthPx - 2 * dp(SCREEN_MARGIN_DP, density)
-        return if (room > 0f) minOf(wanted, room) else wanted
+        val wanted = dp(EXPANDED_MAX_WIDTH_DP, density)
+        val width = minOf(wanted, maxWidth).coerceAtLeast(minOf(maxWidth, compact.width))
+        val height = (contentHeightPx + compact.height).coerceAtLeast(compact.height)
+        val centred = (screenWidthPx - width) / 2f
+        val left = centred.coerceIn(0f, (screenWidthPx - width).coerceAtLeast(0f))
+        val radius = minOf(height / 2f, dp(36f, density))
+        return IslandBounds(left, compact.top, width, height, radius)
     }
 
     fun dp(value: Float, density: Float): Float = value * density

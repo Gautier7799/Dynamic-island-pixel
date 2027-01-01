@@ -39,6 +39,7 @@ import dev.gaidi.dynamicisland.sources.call.CallSource
 import dev.gaidi.dynamicisland.sources.media.MediaSource
 import dev.gaidi.dynamicisland.ui.IslandAction
 import dev.gaidi.dynamicisland.ui.IslandOverlay
+import dev.gaidi.dynamicisland.ui.PillSpec
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -146,7 +147,13 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     private fun attachContent(compose: ComposeView) {
         compose.setContent {
             val shown = activity
-            val scale = Prefs.of(this@IslandService).settings.value.sizePercent.coerceIn(70, 120) / 100f
+            val settings = Prefs.of(this@IslandService).settings.value
+            val pill = PillSpec(
+                widthDp = settings.pillWidthDp.toFloat(),
+                heightDp = settings.pillHeightDp.toFloat(),
+                topGapDp = settings.topGapDp.toFloat(),
+                xOffsetDp = settings.xOffsetDp.toFloat(),
+            )
             if (shown == null) {
                 // Nothing to show: a zero-sized window, so nothing on the screen can be touched.
                 Spacer(Modifier.size(0.dp))
@@ -157,7 +164,7 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
                     hole = hole,
                     screenWidthPx = screenWidthPx,
                     topInsetPx = topInsetPx,
-                    scale = scale,
+                    pill = pill,
                     onAction = ::onAction,
                 )
             }

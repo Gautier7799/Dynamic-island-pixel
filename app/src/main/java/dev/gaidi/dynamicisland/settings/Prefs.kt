@@ -20,7 +20,10 @@ class Prefs(context: Context) {
         media = prefs.getBoolean(KEY_MEDIA, true),
         notification = prefs.getBoolean(KEY_NOTIFICATION, true),
         hideNotificationContent = prefs.getBoolean(KEY_PRIVATE, false),
-        sizePercent = prefs.getInt(KEY_SIZE, 100).coerceIn(70, 120),
+        pillWidthDp = prefs.getInt(KEY_WIDTH, 96).coerceIn(70, 190),
+        pillHeightDp = prefs.getInt(KEY_HEIGHT, 38).coerceIn(28, 64),
+        topGapDp = prefs.getInt(KEY_TOP_GAP, 4).coerceIn(0, 48),
+        xOffsetDp = prefs.getInt(KEY_X_OFFSET, 0).coerceIn(-60, 60),
     )
 
     fun update(change: (IslandSettings) -> IslandSettings) {
@@ -31,7 +34,10 @@ class Prefs(context: Context) {
             .putBoolean(KEY_MEDIA, next.media)
             .putBoolean(KEY_NOTIFICATION, next.notification)
             .putBoolean(KEY_PRIVATE, next.hideNotificationContent)
-            .putInt(KEY_SIZE, next.sizePercent)
+            .putInt(KEY_WIDTH, next.pillWidthDp)
+            .putInt(KEY_HEIGHT, next.pillHeightDp)
+            .putInt(KEY_TOP_GAP, next.topGapDp)
+            .putInt(KEY_X_OFFSET, next.xOffsetDp)
             .apply()
         _settings.value = next
     }
@@ -47,7 +53,10 @@ class Prefs(context: Context) {
         private const val KEY_MEDIA = "media"
         private const val KEY_NOTIFICATION = "notification"
         private const val KEY_PRIVATE = "private"
-        private const val KEY_SIZE = "size"
+        private const val KEY_WIDTH = "pill-width"
+        private const val KEY_HEIGHT = "pill-height"
+        private const val KEY_TOP_GAP = "pill-top-gap"
+        private const val KEY_X_OFFSET = "pill-x-offset"
         private const val KEY_BOOT = "boot"
 
         @Volatile
