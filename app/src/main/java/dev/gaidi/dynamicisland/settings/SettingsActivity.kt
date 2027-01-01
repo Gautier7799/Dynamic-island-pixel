@@ -45,6 +45,7 @@ import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandSettings
 import dev.gaidi.dynamicisland.service.IslandService
 import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
+import kotlin.math.roundToInt
 
 /**
  * Everything the island needs from the user in one screen: the overlay, the notification listener,

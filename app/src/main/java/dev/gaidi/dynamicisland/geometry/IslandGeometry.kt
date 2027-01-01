@@ -87,7 +87,6 @@ object IslandGeometry {
         }
         val pad = dp(HOLE_PADDING_DP, density)
         val wanted = maxOf(dp(widthDp, density), if (hole != null) hole.width + 8 * pad else 0f)
-        val room = screenWidthPx - 2 * dp(SCREEN_MARGIN_DP, density)
         val width = if (room > 0f) minOf(wanted, room) else wanted
         val top = if (hole != null) (hole.top - pad).coerceAtLeast(0f) + dp(topGapDp, density) else dp(topGapDp, density)
         // However far down the user moves the pill, it still grows enough to keep the hole inside it.
