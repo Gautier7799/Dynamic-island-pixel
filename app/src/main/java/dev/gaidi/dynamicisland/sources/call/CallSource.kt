@@ -39,7 +39,7 @@ class CallSource(private val context: Context) {
         }
         val manager = context.getSystemService(TelephonyManager::class.java) ?: return
         telephony = manager
-        runCatching { manager.registerTelephonyCallback(handler::post, callback) }
+        runCatching { manager.registerTelephonyCallback(context.mainExecutor, callback) }
             .onFailure { Log.i(TAG, "telephony callback refused: ${it.message}") }
     }
 

@@ -67,9 +67,9 @@ internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier) {
 @Composable
 internal fun IslandButton(
     background: Color,
-    content: @Composable () -> Unit,
-    onClick: () -> Unit,
     size: Dp = 34.dp,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier

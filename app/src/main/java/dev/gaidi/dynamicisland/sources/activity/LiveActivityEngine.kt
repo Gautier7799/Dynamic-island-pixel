@@ -23,13 +23,13 @@ object LiveActivityEngine {
     private data class Countdown(
         val label: String,
         val totalMs: Long,
-        val endsAt: Long,
-        val startedAt: Long,
+        var endsAt: Long,
+        var startedAt: Long,
         var paused: Boolean = false,
         var remainingWhenPaused: Long = 0,
     )
 
-    private data class Stopwatch(val label: String, val startedAt: Long, var paused: Boolean = false, var held: Long = 0)
+    private data class Stopwatch(val label: String, var startedAt: Long, var paused: Boolean = false, var held: Long = 0)
 
     private val countdowns = mutableMapOf<String, Countdown>()
     private val stopwatches = mutableMapOf<String, Stopwatch>()
@@ -128,5 +128,9 @@ object LiveActivityEngine {
     }
 
     /** Every activity the engine is running, for the settings screen and for tests. */
-    fun snapshot(): List<IslandActivity> = countdowns.keys.map { "$ID_PREFIX$it" } + stopwatches.keys.map { "$ID_PREFIX$it" }
+    fun snapshot(): List<IslandActivity> = countdowns.map { (id, c) ->
+        CountdownActivity("$ID_PREFIX$id", c.label, c.endsAt, c.startedAt, c.paused)
+    } + stopwatches.map { (id, s) ->
+        StopwatchActivity("$ID_PREFIX$id", s.label, s.startedAt)
+    }
 }

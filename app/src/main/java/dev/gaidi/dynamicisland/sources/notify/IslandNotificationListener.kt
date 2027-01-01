@@ -20,7 +20,7 @@ class IslandNotificationListener : NotificationListenerService() {
     private val groups = LinkedHashMap<String, MutableList<NotificationItem>>()
 
     override fun onListenerConnected() {
-        currentNotifications.orEmpty().forEach(::record)
+        activeNotifications.orEmpty().forEach { record(it) }
         publish()
     }
 
@@ -52,7 +52,7 @@ class IslandNotificationListener : NotificationListenerService() {
         val secret = notification.visibility == Notification.VISIBILITY_SECRET
         val shown = Privacy.shown(
             extras.getCharSequence(Notification.EXTRA_TITLE)
-                ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG_TEXT),
+                ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
             extras.getCharSequence(Notification.EXTRA_TEXT)
                 ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
             appLabel(sbn.packageName),
