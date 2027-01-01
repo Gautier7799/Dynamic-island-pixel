@@ -56,9 +56,9 @@ jobs:
       - name: Assemble debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Lint (does not fail the build yet)
-        continue-on-error: true
-        run: gradle :app:lintDebug --no-daemon
+      # Lint is clean now, so it is allowed to fail the build: a regression should stop here.
+      - name: Lint
+        run: ./gradlew :app:lintDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
