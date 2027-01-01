@@ -41,6 +41,7 @@ import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.CountdownActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
+import dev.gaidi.dynamicisland.model.WeatherActivity
 import dev.gaidi.dynamicisland.model.StopwatchActivity
 import dev.gaidi.dynamicisland.util.TimeFormat
 
@@ -311,3 +312,25 @@ internal fun initials(label: String): String {
     }
 }
 
+/** The light blue Apple uses for weather, kept next to the panel that draws it. */
+internal val WeatherBlue = Color(0xFF7FC3FF)
+
+@Composable
+fun WeatherPanel(activity: WeatherActivity) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(text = activity.glyph, fontSize = 32.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "${activity.temperatureC}°",
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(text = activity.label, color = WeatherBlue, fontSize = 13.sp)
+        }
+    }
+}

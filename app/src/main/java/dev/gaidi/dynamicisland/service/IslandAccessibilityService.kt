@@ -34,6 +34,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
+import dev.gaidi.dynamicisland.model.ActivityKind
 import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.IslandActivity
@@ -47,6 +48,7 @@ import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
 import dev.gaidi.dynamicisland.sources.call.CallSource
 import dev.gaidi.dynamicisland.sources.media.MediaSource
 import dev.gaidi.dynamicisland.sources.notify.IslandNotificationListener
+import dev.gaidi.dynamicisland.sources.weather.WeatherSource
 import dev.gaidi.dynamicisland.ui.IslandAction
 import dev.gaidi.dynamicisland.ui.IslandOverlay
 import dev.gaidi.dynamicisland.ui.PillSpec
@@ -71,11 +73,13 @@ class IslandAccessibilityService :
     override val viewModelStore = ViewModelStore()
 
     private var scope = MainScope()
+    private var sizeJob: Job? = null
     private var window: ComposeView? = null
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var wm: WindowManager
     private val media by lazy { MediaSource(this) }
     private val calls by lazy { CallSource(this) }
+    private val weather by lazy { WeatherSource(this) }
 
     private var running by mutableStateOf<List<IslandActivity>>(emptyList())
     private var banner by mutableStateOf<NotificationActivity?>(null)
@@ -136,6 +140,7 @@ class IslandAccessibilityService :
             combine(IslandStateBus.activities, Prefs.of(this@IslandAccessibilityService).settings) { a, s -> a to s }
                 .collect { (activities, next) ->
                     settings = next
+                    if (next.weather) weather.start() else weather.stop()
                     val visible = activities.values
                         .filter { next.enabled(it.kind) && IslandResolver.worthShowing(it) }
                         .sortedBy { it.kind.ordinal }
@@ -181,6 +186,8 @@ class IslandAccessibilityService :
     fun refresh() {
         calls.stop()
         calls.start()
+        if (Prefs.of(this).settings.value.weather) weather.start() else weather.stop()
+        weather.refresh()
         place()
     }
 
@@ -257,7 +264,42 @@ class IslandAccessibilityService :
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val show = Prefs.of(this).enabled && portrait && !locked
         view.visibility = if (show) View.VISIBLE else View.GONE
+        applySize()
         if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+    }
+
+    /**
+     * One window resize per state change, never one per animation frame.
+     *
+     * While a panel is open the window is big enough and fixed, so the shape springs open inside it at
+     * the display's own frame rate; a wrapping window that grows every frame makes the system re-lay
+     * out a surface each time, which is what made opening the island feel slow. It only shrinks back
+     * once the shape has arrived at its resting size.
+     */
+    private fun applySize() {
+        if (window == null) return
+        sizeJob?.cancel()
+        val density = resources.displayMetrics.density
+        if (expanded) {
+            val wide = IslandGeometry.expanded(
+                hole, screenWidthPx, density, 0f,
+                settings.pillWidthDp.toFloat(),
+                settings.pillHeightDp.toFloat(),
+                settings.topGapDp.toFloat(),
+                settings.xOffsetDp.toFloat(),
+                settings.autoSize,
+            )
+            params.width = wide.width.toInt()
+            params.height = (IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density).toInt()
+        } else if (params.width != WindowManager.LayoutParams.WRAP_CONTENT) {
+            sizeJob = scope.launch {
+                delay(SHRINK_MS)
+                params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                val view = window
+                if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+            }
+        }
     }
 
     private fun onAction(action: IslandAction) {
@@ -334,12 +376,14 @@ class IslandAccessibilityService :
         runCatching { wm.removeView(view) }
         media.stop()
         calls.stop()
+        weather.stop()
         Control.attach(null, null)
         registry.currentState = Lifecycle.State.DESTROYED
     }
 
     companion object {
-        private const val BANNER_MS = 4500L
+        private const val SHRINK_MS = 520L
+    private const val BANNER_MS = 4500L
 
         @SuppressLint("StaticFieldLeak")
         var instance: IslandAccessibilityService? = null

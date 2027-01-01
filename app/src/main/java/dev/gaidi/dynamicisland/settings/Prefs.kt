@@ -19,6 +19,7 @@ class Prefs(context: Context) {
         timer = prefs.getBoolean(KEY_TIMER, true),
         media = prefs.getBoolean(KEY_MEDIA, true),
         notification = prefs.getBoolean(KEY_NOTIFICATION, true),
+        weather = prefs.getBoolean(KEY_WEATHER, false),
         hideNotificationContent = prefs.getBoolean(KEY_PRIVATE, false),
         autoSize = prefs.getBoolean(KEY_AUTO, true),
         pillWidthDp = prefs.getInt(KEY_WIDTH, 96).coerceIn(70, 190),
@@ -34,6 +35,7 @@ class Prefs(context: Context) {
             .putBoolean(KEY_TIMER, next.timer)
             .putBoolean(KEY_MEDIA, next.media)
             .putBoolean(KEY_NOTIFICATION, next.notification)
+            .putBoolean(KEY_WEATHER, next.weather)
             .putBoolean(KEY_PRIVATE, next.hideNotificationContent)
             .putBoolean(KEY_AUTO, next.autoSize)
             .putInt(KEY_WIDTH, next.pillWidthDp)
@@ -54,6 +56,7 @@ class Prefs(context: Context) {
         private const val KEY_TIMER = "timer"
         private const val KEY_MEDIA = "media"
         private const val KEY_NOTIFICATION = "notification"
+        private const val KEY_WEATHER = "weather"
         private const val KEY_PRIVATE = "private"
         private const val KEY_AUTO = "pill-auto"
         private const val KEY_WIDTH = "pill-width"

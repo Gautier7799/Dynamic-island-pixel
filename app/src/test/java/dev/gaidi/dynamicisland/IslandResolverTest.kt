@@ -9,6 +9,7 @@ import dev.gaidi.dynamicisland.model.IslandSettings
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.model.NotificationItem
+import dev.gaidi.dynamicisland.model.WeatherActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -24,6 +25,7 @@ class IslandResolverTest {
         id = "n", packageName = "p", appLabel = "Chat",
         items = listOf(NotificationItem("k", "Hi", "There", 1)),
     )
+    private val weather = WeatherActivity(temperatureC = 21, code = 1)
     private val on = IslandSettings()
 
     @Test
@@ -82,5 +84,32 @@ class IslandResolverTest {
     fun aPausedCountdownLeavesTheIslandToMusic() {
         val paused = timer.copy(paused = true)
         assertEquals(media, IslandResolver.resolve(listOf(paused, media), on))
+    }
+
+    @Test
+    fun theWeatherIsTheLastThingToTakeTheIsland() {
+        val everything = listOf(weather, notification, media, timer, call)
+        assertEquals(ActivityKind.Call, IslandResolver.resolve(everything, on)?.kind)
+        assertEquals(ActivityKind.Weather, IslandResolver.resolve(listOf(weather), on)?.kind)
+        val withoutCall = listOf(weather, notification, media, timer)
+        assertEquals(ActivityKind.Timer, IslandResolver.resolve(withoutCall, on)?.kind)
+        val quiet = listOf(weather, notification)
+        assertEquals(ActivityKind.Notification, IslandResolver.resolve(quiet, on)?.kind)
+    }
+
+    @Test
+    fun theWeatherIsOffUnlessTheUserAsksForIt() {
+        val shown = on.copy(weather = true)
+        assertEquals(ActivityKind.Weather, IslandResolver.resolve(listOf(weather), shown)?.kind)
+        assertNull(IslandResolver.resolve(listOf(weather), on.copy(weather = false)))
+    }
+
+    @Test
+    fun theWeatherGlyphFollowsTheWeatherCode() {
+        assertEquals("☀", weather.copy(code = 0).glyph)
+        assertEquals("☂", weather.copy(code = 63).glyph)
+        assertEquals("❄", weather.copy(code = 75).glyph)
+        assertEquals("⚡", weather.copy(code = 96).glyph)
+        assertEquals("Partly cloudy", weather.label)
     }
 }

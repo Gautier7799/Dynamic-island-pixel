@@ -1,5 +1,7 @@
 package dev.gaidi.dynamicisland.geometry
 
+import dev.gaidi.dynamicisland.model.ActivityKind
+
 /**
  * Where the island sits on the screen, in pixels, and how round its corners are.
  *
@@ -63,6 +65,19 @@ object IslandGeometry {
 
     /** Apple's expanded width, which is also the widest the panel is ever drawn. */
     const val EXPANDED_MAX_WIDTH_DP = 371f
+
+    /**
+     * How tall the overlay window is while a panel of this kind is open. The shape inside animates to
+     * its own height, so the window only has to be big enough; resizing it every frame is what made
+     * the opening stutter.
+     */
+    fun panelWindowHeightDp(kind: ActivityKind): Float = when (kind) {
+        ActivityKind.Call -> 140f
+        ActivityKind.Timer -> 126f
+        ActivityKind.Media -> 214f
+        ActivityKind.Notification -> 180f
+        ActivityKind.Weather -> 150f
+    }
 
     /** Apple's compact island translated to this phone: the hole plus the published side twice. */
     fun iosCompactWidthDp(hole: CameraHole?, density: Float): Float =

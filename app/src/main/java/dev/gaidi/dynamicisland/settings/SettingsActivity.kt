@@ -126,6 +126,11 @@ class SettingsActivity : ComponentActivity() {
                     Toggle("Timers and stopwatches", settings.timer) { settings = write(prefs, settings.copy(timer = it)) }
                     Toggle("Music", settings.media) { settings = write(prefs, settings.copy(media = it)) }
                     Toggle("Notifications", settings.notification) { settings = write(prefs, settings.copy(notification = it)) }
+                    Toggle("Weather", settings.weather) {
+                        settings = write(prefs, settings.copy(weather = it))
+                        if (it) askPermissions.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION))
+                        IslandAccessibilityService.instance?.refresh()
+                    }
                 }
 
                 Section("Privacy") {

@@ -55,6 +55,7 @@ import dev.gaidi.dynamicisland.model.IslandActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.model.StopwatchActivity
+import dev.gaidi.dynamicisland.model.WeatherActivity
 import dev.gaidi.dynamicisland.util.TimeFormat
 import kotlinx.coroutines.delay
 
@@ -205,6 +206,7 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
         )
         is StopwatchActivity -> Dot(IslandOrange)
         is NotificationActivity -> Artwork(activity.artwork, size = 22.dp, corner = 6.dp)
+        is WeatherActivity -> Text(activity.glyph, color = WeatherBlue, fontSize = 13.sp)
     }
 }
 
@@ -221,6 +223,7 @@ private fun CompactIsland(activity: IslandActivity, clocks: Clocks, width: Dp, h
             is CallActivity -> activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }.orEmpty()
             is CountdownActivity -> TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0))
             is StopwatchActivity -> TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0))
+            is WeatherActivity -> "${activity.temperatureC}°"
             else -> null
         }
         if (activity is MediaActivity) {
@@ -228,7 +231,11 @@ private fun CompactIsland(activity: IslandActivity, clocks: Clocks, width: Dp, h
         } else if (reading != null) {
             Text(
                 text = reading,
-                color = if (activity is CallActivity) IslandGreen else IslandOrange,
+                color = when (activity) {
+                    is CallActivity -> IslandGreen
+                    is WeatherActivity -> WeatherBlue
+                    else -> IslandOrange
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -257,6 +264,7 @@ private fun ExpandedIsland(
             is CountdownActivity -> TimerPanel(activity, clocks.elapsed, onAction)
             is StopwatchActivity -> StopwatchPanel(activity, clocks.elapsed, onAction)
             is NotificationActivity -> NotificationPanel(activity, onAction)
+            is WeatherActivity -> WeatherPanel(activity)
         }
         CollapseHandle { onAction(IslandAction.ToggleExpanded) }
     }

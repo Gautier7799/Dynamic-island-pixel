@@ -5,7 +5,7 @@ package dev.gaidi.dynamicisland.model
  * from a timer, a timer from music, music from a notification. iOS behaves the same way, and the
  * order is checked by IslandResolverTest so it cannot drift by accident.
  */
-enum class ActivityKind { Call, Timer, Media, Notification }
+enum class ActivityKind { Call, Timer, Media, Notification, Weather }
 
 /** One thing the island can display, however it arrived. */
 sealed interface IslandActivity {
@@ -102,12 +102,53 @@ data class NotificationActivity(
     val more: Int get() = (items.size - 1).coerceAtLeast(0)
 }
 
+/**
+ * The weather beside the camera, for people who want it there rather than in a widget. It sits last
+ * in the priority order: anything the user just did takes the island from it.
+ */
+data class WeatherActivity(
+    val temperatureC: Int,
+    /** WMO weather code, as both Android weather providers and Open-Meteo report it. */
+    val code: Int,
+    override val id: String = "weather",
+) : IslandActivity {
+    override val kind: ActivityKind get() = ActivityKind.Weather
+
+    val glyph: String
+        get() = when (code) {
+            0 -> "☀"
+            1, 2 -> "⛅"
+            3 -> "☁"
+            45, 48 -> "≡"
+            in 51..67, in 80..82 -> "☂"
+            in 71..77, 85, 86 -> "❄"
+            in 95..99 -> "⚡"
+            else -> "☀"
+        }
+
+    val label: String
+        get() = when (code) {
+            0 -> "Clear"
+            1, 2 -> "Partly cloudy"
+            3 -> "Cloudy"
+            45, 48 -> "Fog"
+            in 51..57 -> "Drizzle"
+            in 61..67 -> "Rain"
+            in 80..82 -> "Showers"
+            in 71..77 -> "Snow"
+            85, 86 -> "Snow showers"
+            in 95..99 -> "Thunderstorm"
+            else -> "Weather"
+        }
+}
+
 /** Which kinds the user has turned on. */
 data class IslandSettings(
     val call: Boolean = true,
     val timer: Boolean = true,
     val media: Boolean = true,
     val notification: Boolean = true,
+    val weather: Boolean = false,
     val hideNotificationContent: Boolean = false,
     /** True: the capsule is measured from the camera hole. False: the four numbers below are used. */
     val autoSize: Boolean = true,
@@ -123,6 +164,7 @@ data class IslandSettings(
         ActivityKind.Timer -> timer
         ActivityKind.Media -> media
         ActivityKind.Notification -> notification
+        ActivityKind.Weather -> weather
     }
 }
 
