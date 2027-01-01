@@ -20,10 +20,19 @@ class TimeFormatTest {
     }
 
     @Test
-    fun aCountdownReachesZeroWhenItEnds() {
+    fun aDurationCountsTheSecondsThatHavePassed() {
+        assertEquals("0:00", TimeFormat.duration(999))
+        assertEquals("0:01", TimeFormat.duration(1_000))
+        assertEquals("0:01", TimeFormat.duration(1_999))
+    }
+
+    @Test
+    fun aCountdownShowsTheSecondItIsStillInside() {
         assertEquals("0:00", TimeFormat.countdown(0))
-        assertEquals("0:00", TimeFormat.countdown(999))
-        assertEquals("0:01", TimeFormat.countdown(1_500))
+        assertEquals("0:01", TimeFormat.countdown(1))
+        assertEquals("0:01", TimeFormat.countdown(999))
+        assertEquals("0:01", TimeFormat.countdown(1_000))
+        assertEquals("0:02", TimeFormat.countdown(1_500))
         assertEquals("5:00", TimeFormat.countdown(300_000))
     }
 
