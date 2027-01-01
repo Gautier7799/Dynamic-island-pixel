@@ -106,7 +106,12 @@ class IslandAccessibilityService :
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_POWER_CONNECTED) showCharging()
+            when (intent.action) {
+                Intent.ACTION_POWER_CONNECTED -> showCharging()
+                // Unplugging takes the notice with it: a charging island on a phone that is not on a
+                // charger would be a lie.
+                Intent.ACTION_POWER_DISCONNECTED -> IslandStateBus.withdraw(CHARGING_ID)
+            }
             place()
         }
     }
@@ -178,8 +183,22 @@ class IslandAccessibilityService :
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val item = NotificationItem("charging", "Charging", "$level%", System.currentTimeMillis())
         IslandStateBus.publish(
-            NotificationActivity(id = "notify:charging", packageName = packageName, appLabel = "Battery", items = listOf(item)),
+            NotificationActivity(
+                id = CHARGING_ID,
+                packageName = packageName,
+                appLabel = "Battery",
+                items = listOf(item),
+                accent = CHARGING_GREEN,
+                charging = true,
+                level = level,
+            ),
         )
+        // The notice says its piece and then gets out of the way, as the island does on iOS.
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            delay(BANNER_MS)
+            IslandStateBus.withdraw(CHARGING_ID)
+        }
     }
 
     /** Called by the settings screen after a permission or the on/off switch changed. */
@@ -405,6 +424,8 @@ class IslandAccessibilityService :
 
     companion object {
         private const val SHRINK_MS = 520L
+        private const val CHARGING_ID = "notify:charging"
+        private val CHARGING_GREEN = 0xFF30D158.toInt()
     private const val BANNER_MS = 4500L
 
         @SuppressLint("StaticFieldLeak")

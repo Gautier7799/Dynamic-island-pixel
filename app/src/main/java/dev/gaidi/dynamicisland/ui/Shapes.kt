@@ -99,3 +99,19 @@ fun DrawScope.equalizer(color: Color, heightFraction: Float, bars: Int = 3) {
         )
     }
 }
+
+/** The charging bolt, drawn so it can wear the phone's own green. */
+fun BoltGlyph(modifier: Modifier = Modifier, color: Color = Color.White) = Canvas(modifier) {
+    val w = size.width
+    val h = size.height
+    val path = Path().apply {
+        moveTo(w * 0.55f, 0f)
+        lineTo(w * 0.12f, h * 0.58f)
+        lineTo(w * 0.45f, h * 0.58f)
+        lineTo(w * 0.38f, h)
+        lineTo(w * 0.88f, h * 0.4f)
+        lineTo(w * 0.55f, h * 0.4f)
+        close()
+    }
+    drawPath(path, color)
+}

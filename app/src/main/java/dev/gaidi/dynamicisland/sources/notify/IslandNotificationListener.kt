@@ -11,6 +11,7 @@ import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.model.NotificationItem
 import dev.gaidi.dynamicisland.service.IslandStateBus
 import dev.gaidi.dynamicisland.settings.Prefs
+import dev.gaidi.dynamicisland.util.Accent
 
 /**
  * The phone's notifications, as the island shows them.
@@ -57,6 +58,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 appLabel = label,
                 items = listOf(NotificationItem(sbn.key, shown.title, shown.text, sbn.postTime)),
                 artwork = appIcon(sbn.packageName),
+                accent = Accent.of(appIcon(sbn.packageName)),
             ),
         )
     }

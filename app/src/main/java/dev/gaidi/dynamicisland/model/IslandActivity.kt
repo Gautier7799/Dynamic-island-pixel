@@ -100,8 +100,18 @@ data class NotificationActivity(
     val items: List<NotificationItem>,
     val artwork: Any? = null,
     val index: Int = 0,
+    /** The app's own colour, taken from its icon, so every message looks like the app it came from. */
+    val accent: Int = NONE,
+    /** True for the island's own charging notice, which draws a bolt and a level bar. */
+    val charging: Boolean = false,
+    /** Battery percentage while charging, or -1. */
+    val level: Int = -1,
 ) : IslandActivity {
     override val kind: ActivityKind get() = ActivityKind.Notification
+
+    companion object {
+        const val NONE = -1
+    }
 
     val current: NotificationItem? get() = items.getOrNull(index.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
 

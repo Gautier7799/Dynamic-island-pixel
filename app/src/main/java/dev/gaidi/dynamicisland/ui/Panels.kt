@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -310,7 +311,7 @@ internal fun StopwatchPanel(watch: StopwatchActivity, nowElapsed: Long, onAction
 internal fun NotificationPanel(notification: NotificationActivity, onAction: (IslandAction) -> Unit) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Artwork(notification.artwork, size = 40.dp, corner = 12.dp)
+            NotificationIcon(notification, onAction)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -343,21 +344,49 @@ internal fun NotificationPanel(notification: NotificationActivity, onAction: (Is
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
-                CloseGlyph(Modifier.size(12.dp))
+        if (notification.charging) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(IslandDim.copy(alpha = 0.35f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((notification.level.coerceIn(0, 100) / 100f).coerceAtLeast(0.02f))
+                            .fillMaxHeight()
+                            .background(notificationColour(notification)),
+                    )
+                }
+                Text(
+                    text = "${notification.level}%",
+                    color = notificationColour(notification),
+                    fontSize = 11.sp,
+                )
             }
-            Text(
-                text = "Tap to open in ${notification.appLabel}",
-                color = IslandDim,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
+                    CloseGlyph(Modifier.size(12.dp))
+                }
+                Text(
+                    text = "Tap to open in ${notification.appLabel}",
+                    color = IslandDim,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -385,8 +414,35 @@ fun WeatherPanel(activity: WeatherActivity) {
     }
 }
 
+/** The colour an app's notifications wear: its icon's own, or the island blue when it has none. */
+internal fun notificationColour(notification: NotificationActivity): Color =
+    if (notification.accent == NotificationActivity.NONE) IslandBlue else Color(notification.accent)
+
+@Composable
+private fun NotificationIcon(notification: NotificationActivity, onAction: (IslandAction) -> Unit) {
+    val accent = notificationColour(notification)
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.22f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (notification.charging) {
+            BoltGlyph(Modifier.size(width = 16.dp, height = 22.dp), color = accent)
+        } else {
+            Artwork(
+                notification.artwork,
+                size = 40.dp,
+                corner = 12.dp,
+                onClick = { onAction(IslandAction.Open) },
+            )
+        }
+    }
+}
+
 /** One or two letters for a caller's avatar. */
-private fun initials(label: String): String = label
+internal fun initials(label: String): String = label
     .trim()
     .split(' ', '.', '-')
     .filter { it.isNotBlank() }
