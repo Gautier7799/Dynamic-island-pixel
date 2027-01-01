@@ -1,6 +1,8 @@
 package dev.gaidi.dynamicisland.sources.notify
 
 import android.app.Notification
+import android.graphics.Bitmap
+import androidx.core.graphics.drawable.toBitmap
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.gaidi.dynamicisland.model.NotificationActivity
@@ -82,6 +84,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 packageName = newest.key,
                 appLabel = if (hide) newest.key else appLabel(newest.key),
                 items = newest.value.toList(),
+                artwork = appIcon(newest.key),
                 index = 0,
             ),
         )
@@ -91,6 +94,11 @@ class IslandNotificationListener : NotificationListenerService() {
         val info = packageManager.getApplicationInfo(packageName, 0)
         packageManager.getApplicationLabel(info).toString()
     }.getOrDefault(packageName)
+
+    /** The app's own icon, so the island's compact pill shows a picture rather than a bare dot. */
+    private fun appIcon(packageName: String): Bitmap? = runCatching {
+        packageManager.getApplicationIcon(packageName).toBitmap(ICON_PX, ICON_PX)
+    }.getOrNull()
 
     fun cancelCurrent(packageName: String) {
         val items = groups[packageName].orEmpty()
@@ -103,5 +111,6 @@ class IslandNotificationListener : NotificationListenerService() {
     companion object {
         const val DEFAULT = "default"
         private const val MAX_PER_APP = 8
+        private const val ICON_PX = 96
     }
 }

@@ -30,12 +30,14 @@ data class CameraHole(val left: Float, val top: Float, val width: Float, val hei
 object IslandGeometry {
 
     /**
-     * The resting pill, in dp. iOS draws its island about a third of the screen wide and a little
-     * taller than the sensor: here 108 x 30 dp, which on a Pixel 8 leaves the status bar's clock and
-     * signal icons clear on both sides, exactly the space Apple's island sits in.
+     * The resting pill, in dp: a small shape around the sensor, the way iOS draws its island.
+     *
+     * Android's status bar carries more to the left and right than iOS does, so the pill is kept
+     * narrower than a strict copy of Apple's 32% of the screen: 96 dp on a Pixel 8 (about 23%) still
+     * reads as an island and never reaches the clock or the signal icons.
      */
-    const val COMPACT_MIN_WIDTH_DP = 108f
-    const val COMPACT_HEIGHT_DP = 30f
+    const val COMPACT_MIN_WIDTH_DP = 96f
+    const val COMPACT_HEIGHT_DP = 34f
     const val HOLE_PADDING_DP = 4f
     const val EXPANDED_MAX_WIDTH_DP = 380f
     const val SCREEN_MARGIN_DP = 8f

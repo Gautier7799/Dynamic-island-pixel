@@ -63,6 +63,28 @@ internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier) { equalizer(Color.White, phase) }
 }
 
+/** The small arc the resting pill shows for a running countdown. */
+@Composable
+internal fun MiniRing(progress: Float, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = 2.dp.toPx()
+        drawArc(
+            color = Color(0xFF3A3A3C),
+            startAngle = -90f,
+            sweepAngle = 360f,
+            useCenter = false,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = color,
+            startAngle = -90f,
+            sweepAngle = 360f * (1f - progress.coerceIn(0f, 1f)),
+            useCenter = false,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+    }
+}
+
 /** A round control: the island's answer to a button. */
 @Composable
 internal fun IslandButton(

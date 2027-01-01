@@ -140,11 +140,12 @@ fun IslandOverlay(
 }
 
 /**
- * The resting pill: an indicator on each side of the sensor, nothing over it.
+ * The resting pill: one small icon on the left of the sensor, one small reading on the right.
  *
- * That split is what makes the shape read as an island rather than a banner: the camera hole keeps
- * the middle of the pill, the artwork or the dot sits on the left, the waveform, a duration or an
- * app name on the right. The size comes from the geometry, never from the text.
+ * The group is centred with the camera hole's width between its halves, so the sensor keeps the
+ * middle of the shape and nothing is drawn over it. Both halves have a fixed slot, so a long app
+ * name can never stretch the pill — the shape is a fixed size and the content fits inside it or is
+ * cut. That is what iOS does: the island is an indicator, not a caption.
  */
 @Composable
 private fun CompactIsland(
@@ -155,56 +156,58 @@ private fun CompactIsland(
     holeWidth: androidx.compose.ui.unit.Dp,
     onAction: (IslandAction) -> Unit,
 ) {
+    val slot = 22.dp
     Row(
         modifier = Modifier
             .width(width)
             .height(height)
-            .clickable { onAction(IslandAction.ToggleExpanded) }
-            .padding(horizontal = 10.dp),
+            .clickable { onAction(IslandAction.ToggleExpanded) },
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val gap = if (holeWidth > 0.dp) (holeWidth - 6.dp).coerceAtLeast(6.dp) else 6.dp
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
             when (activity) {
-                is MediaActivity -> Artwork(activity.artwork, size = 14.dp, corner = 6.dp)
-                is CallActivity -> Dot(if (activity.state == CallState.Incoming) IslandGreen else IslandBlue)
-                is CountdownActivity -> Dot(IslandOrange)
+                is MediaActivity -> Artwork(activity.artwork, size = 16.dp, corner = 6.dp)
+                is CallActivity -> PhoneGlyph(
+                    modifier = Modifier.size(13.dp),
+                    color = if (activity.state == CallState.Incoming) IslandGreen else IslandBlue,
+                )
+                is CountdownActivity -> MiniRing(
+                    progress = TimeFormat.progress(clocks.elapsed, activity.startedAtElapsedMs, activity.endsAtElapsedMs),
+                    color = IslandOrange,
+                    modifier = Modifier.size(16.dp),
+                )
                 is StopwatchActivity -> Dot(IslandGreen)
-                is NotificationActivity -> Dot(IslandBlue)
+                is NotificationActivity -> Artwork(activity.artwork, size = 16.dp, corner = 5.dp)
             }
         }
-        Spacer(Modifier.width(gap))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Spacer(Modifier.width((holeWidth - 4.dp).coerceAtLeast(6.dp)))
+        Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
             when (activity) {
                 is MediaActivity -> Equalizer(
                     playing = activity.isPlaying,
-                    modifier = Modifier.size(width = 14.dp, height = 12.dp),
+                    modifier = Modifier.size(width = 14.dp, height = 11.dp),
                 )
                 is CallActivity -> Text(
-                    text = activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }
-                        ?: activity.label.take(8),
+                    text = activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) } ?: "",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                 )
                 is CountdownActivity -> Text(
                     text = TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0)),
                     color = IslandOrange,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
                 is StopwatchActivity -> Text(
                     text = TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0)),
                     color = Color.White,
-                    fontSize = 11.sp,
-                )
-                is NotificationActivity -> Text(
-                    text = activity.appLabel,
-                    color = Color.White,
                     fontSize = 10.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+                is NotificationActivity -> Unit
             }
         }
     }
