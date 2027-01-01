@@ -138,6 +138,7 @@ class IslandAccessibilityService :
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
             },
         )
         Control.attach(media, calls)
@@ -181,6 +182,9 @@ class IslandAccessibilityService :
             IslandStateBus.withdraw(next.id)
         }
     }
+
+    private fun chargingNow(): Boolean =
+        getSystemService(BatteryManager::class.java)?.isCharging == true
 
     private fun showCharging() {
         val level = getSystemService(BatteryManager::class.java)
@@ -254,6 +258,12 @@ class IslandAccessibilityService :
     /** Puts the window on the camera hole, and hides it where it does not belong. */
     private fun place() {
         val view = window ?: return
+        // The broadcast is not the only word on the matter: a charger pulled while the service was
+        // restarted, or one removed during a doze, would otherwise leave the bolt on the screen.
+        if (main is ChargingActivity && !chargingNow()) {
+            IslandStateBus.withdraw(ChargingActivity.ID)
+            return
+        }
         val metrics = wm.maximumWindowMetrics
         screenWidthPx = metrics.bounds.width().toFloat()
         hole = readCameraHole(wm)
