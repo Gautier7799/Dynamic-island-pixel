@@ -13,6 +13,7 @@ import android.util.Log
 import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.service.IslandStateBus
+import dev.gaidi.dynamicisland.sources.notify.IslandNotificationListener
 
 /**
  * Calls, read from the phone's own telephony state and handled with Telecom.
@@ -28,6 +29,7 @@ class CallSource(private val context: Context) {
     private var startedAt: Long? = null
     private var lastState = CallState.Incoming
     private var ringing = false
+    private var lastTelephonyState = TelephonyManager.CALL_STATE_IDLE
 
     private val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
         override fun onCallStateChanged(state: Int) = onTelephonyState(state)
@@ -51,6 +53,7 @@ class CallSource(private val context: Context) {
     }
 
     private fun onTelephonyState(state: Int) {
+        lastTelephonyState = state
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
                 ringing = true
@@ -65,7 +68,16 @@ class CallSource(private val context: Context) {
             else -> {
                 ringing = false
                 startedAt = null
-                IslandStateBus.withdraw(ID)
+                // A call that is being answered flashes IDLE for a moment. Wait it out, or the island
+                // vanishes exactly when the user picked up.
+                handler.postDelayed(
+                    {
+                        if (lastTelephonyState == TelephonyManager.CALL_STATE_IDLE && !ringing) {
+                            IslandStateBus.withdraw(ID)
+                        }
+                    },
+                    SETTLE_MS,
+                )
                 return
             }
         }
@@ -80,8 +92,18 @@ class CallSource(private val context: Context) {
         )
     }
 
-    fun answer(): Boolean {
-        // Checked in this method on purpose: the lint rule cannot see a check made elsewhere.
+    /**
+     * Answers with the phone app's own button. TelecomManager.acceptRingingCall() is reserved for the
+     * default dialer, and calling it as anyone else is what ended calls instead of answering them.
+     */
+    fun answer(): Boolean = press(IslandNotificationListener.ANSWER) || telecomAnswer()
+
+    private fun press(kind: String): Boolean {
+        val intent = IslandNotificationListener.callActions[kind] ?: return false
+        return runCatching { intent.send(); true }.getOrDefault(false)
+    }
+
+    private fun telecomAnswer(): Boolean {
         val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS)
         if (allowed != PackageManager.PERMISSION_GRANTED) return false
         return runCatching {
@@ -90,7 +112,9 @@ class CallSource(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun end(): Boolean {
+    fun end(): Boolean = press(IslandNotificationListener.DECLINE) || telecomEnd()
+
+    private fun telecomEnd(): Boolean {
         val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS)
         if (allowed != PackageManager.PERMISSION_GRANTED) return false
         return runCatching {
@@ -104,6 +128,7 @@ class CallSource(private val context: Context) {
 
     companion object {
         const val ID = "call"
+        private const val SETTLE_MS = 1500L
         private const val TAG = "IslandCall"
     }
 }

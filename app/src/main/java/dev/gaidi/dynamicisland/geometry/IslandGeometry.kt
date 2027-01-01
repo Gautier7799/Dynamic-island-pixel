@@ -73,7 +73,7 @@ object IslandGeometry {
      */
     fun panelWindowHeightDp(kind: ActivityKind): Float = when (kind) {
         ActivityKind.Call -> 140f
-        ActivityKind.Timer -> 126f
+        ActivityKind.Timer -> 132f
         ActivityKind.Media -> 214f
         ActivityKind.Notification -> 180f
         ActivityKind.Weather -> 150f

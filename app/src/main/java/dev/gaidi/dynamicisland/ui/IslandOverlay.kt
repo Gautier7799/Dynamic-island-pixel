@@ -161,11 +161,13 @@ fun IslandOverlay(
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = { if (!expanded) onAction(IslandAction.Open) },
+                // A tap opens the panel; a long press opens the app behind it. Tapping the island and
+                // landing in the music app — as a tap used to do — is not what an island should do.
+                onClick = { if (activity != null) onAction(IslandAction.ToggleExpanded) },
                 onLongClick = {
-                    if (!expanded && activity != null) {
+                    if (activity != null) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAction(IslandAction.ToggleExpanded)
+                        onAction(IslandAction.Open)
                     }
                 },
             )

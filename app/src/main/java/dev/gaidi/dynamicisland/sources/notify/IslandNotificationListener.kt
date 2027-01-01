@@ -48,6 +48,7 @@ class IslandNotificationListener : NotificationListenerService() {
             notification.visibility == Notification.VISIBILITY_SECRET,
         )
         notification.contentIntent?.let { intents[sbn.key] = it }
+        if (notification.category == Notification.CATEGORY_CALL) rememberCallActions(notification.actions)
         IslandStateBus.withdrawKind(PREFIX)
         IslandStateBus.publish(
             NotificationActivity(
@@ -72,6 +73,27 @@ class IslandNotificationListener : NotificationListenerService() {
         IslandStateBus.withdrawKind(PREFIX)
     }
 
+    /**
+     * A call notification carries the phone app's own Answer and Decline buttons. Forwarding those
+     * intents is the only supported way for a non-dialer to answer: TelecomManager's own answer call
+     * is reserved for the default dialer, and asking it anyway is what dropped calls.
+     */
+    private fun rememberCallActions(actions: Array<Notification.Action>?) {
+        actions ?: return
+        for (action in actions) {
+            val label = action.title?.toString()?.lowercase().orEmpty()
+            val intent = action.actionIntent ?: continue
+            when {
+                label.contains("answer") || label.contains("accept") || label.contains("répond") ||
+                    label.contains("accepte") || label.contains("رد") || label.contains("قبول") ->
+                    callActions[ANSWER] = intent
+                label.contains("decline") || label.contains("reject") || label.contains("hang") ||
+                    label.contains("refus") || label.contains("رفض") || label.contains("إنهاء") ->
+                    callActions[DECLINE] = intent
+            }
+        }
+    }
+
     private fun appLabel(packageName: String): String = runCatching {
         val info = packageManager.getApplicationInfo(packageName, 0)
         packageManager.getApplicationLabel(info).toString()
@@ -85,6 +107,11 @@ class IslandNotificationListener : NotificationListenerService() {
     companion object {
         /** Where a tap on a banner goes, by notification key. */
         val intents = HashMap<String, PendingIntent>()
+
+        /** The phone app's Answer and Decline buttons, as last seen on a ringing call. */
+        val callActions = HashMap<String, PendingIntent>()
+        const val ANSWER = "answer"
+        const val DECLINE = "decline"
         private const val PREFIX = "notify:"
         private const val ICON_PX = 96
     }

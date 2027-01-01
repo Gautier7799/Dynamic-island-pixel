@@ -257,15 +257,22 @@ class IslandAccessibilityService :
         // Nothing hangs beside the pill any more — a second activity sits inside it — so the window
         // stays centred on the camera hole.
         val shift = if (settings.autoSize) 0f else settings.xOffsetDp * density
-        params.x = shift.toInt()
-        params.y = bounds.top.toInt()
-        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val wantedX = shift.toInt()
+        val wantedY = bounds.top.toInt()
+        // The phone's own report, not the service's configuration: in landscape the island is hidden.
+        val portrait = metrics.bounds.height() >= metrics.bounds.width()
         // Hidden on the lock screen so that notification text is never shown there.
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val show = Prefs.of(this).enabled && portrait && !locked
+        val visibilityChanged = (view.visibility == View.VISIBLE) != show
         view.visibility = if (show) View.VISIBLE else View.GONE
-        applySize()
-        if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+        val positionChanged = params.x != wantedX || params.y != wantedY
+        params.x = wantedX
+        params.y = wantedY
+        val sizeChanged = applySize()
+        if (view.isAttachedToWindow && (visibilityChanged || positionChanged || sizeChanged)) {
+            runCatching { wm.updateViewLayout(view, params) }
+        }
     }
 
     /**
@@ -275,31 +282,42 @@ class IslandAccessibilityService :
      * the display's own frame rate; a wrapping window that grows every frame makes the system re-lay
      * out a surface each time, which is what made opening the island feel slow. It only shrinks back
      * once the shape has arrived at its resting size.
+     *
+     * @return true when the window size actually changed and has to be handed to the window manager.
      */
-    private fun applySize() {
-        if (window == null) return
+    private fun applySize(): Boolean {
+        if (window == null) return false
+        val wrapping = WindowManager.LayoutParams.WRAP_CONTENT
+        if (!expanded) {
+            val alreadyWrapping = params.width == wrapping && params.height == wrapping
+            sizeJob?.cancel()
+            if (!alreadyWrapping) {
+                sizeJob = scope.launch {
+                    delay(SHRINK_MS)
+                    params.width = wrapping
+                    params.height = wrapping
+                    val view = window
+                    if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+                }
+            }
+            return false
+        }
         sizeJob?.cancel()
         val density = resources.displayMetrics.density
-        if (expanded) {
-            val wide = IslandGeometry.expanded(
-                hole, screenWidthPx, density, 0f,
-                settings.pillWidthDp.toFloat(),
-                settings.pillHeightDp.toFloat(),
-                settings.topGapDp.toFloat(),
-                settings.xOffsetDp.toFloat(),
-                settings.autoSize,
-            )
-            params.width = wide.width.toInt()
-            params.height = (IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density).toInt()
-        } else if (params.width != WindowManager.LayoutParams.WRAP_CONTENT) {
-            sizeJob = scope.launch {
-                delay(SHRINK_MS)
-                params.width = WindowManager.LayoutParams.WRAP_CONTENT
-                params.height = WindowManager.LayoutParams.WRAP_CONTENT
-                val view = window
-                if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
-            }
-        }
+        val wide = IslandGeometry.expanded(
+            hole, screenWidthPx, density, 0f,
+            settings.pillWidthDp.toFloat(),
+            settings.pillHeightDp.toFloat(),
+            settings.topGapDp.toFloat(),
+            settings.xOffsetDp.toFloat(),
+            settings.autoSize,
+        )
+        val width = wide.width.toInt()
+        val height = (IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density).toInt()
+        val changed = params.width != width || params.height != height
+        params.width = width
+        params.height = height
+        return changed
     }
 
     private fun onAction(action: IslandAction) {
@@ -312,7 +330,11 @@ class IslandAccessibilityService :
             IslandAction.OpenSecond -> open(running.getOrNull(1))
             else -> Control.perform(action, main) { userExpanded = false }
         }
-        place()
+        // Only the size is revisited here: recomputing the hole while an app opens used to move the
+        // island for a moment and then move it back.
+        if (applySize()) window?.let { view ->
+            if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+        }
     }
 
     /** A tap goes to the app behind the activity, as on iOS. */
