@@ -101,6 +101,7 @@ fun DrawScope.equalizer(color: Color, heightFraction: Float, bars: Int = 3) {
 }
 
 /** The charging bolt, drawn so it can wear the phone's own green. */
+@Composable
 fun BoltGlyph(modifier: Modifier = Modifier, color: Color = Color.White) = Canvas(modifier) {
     val w = size.width
     val h = size.height
