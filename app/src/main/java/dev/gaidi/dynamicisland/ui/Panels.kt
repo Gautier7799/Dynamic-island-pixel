@@ -1,0 +1,281 @@
+package dev.gaidi.dynamicisland.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gaidi.dynamicisland.model.CallActivity
+import dev.gaidi.dynamicisland.model.CallState
+import dev.gaidi.dynamicisland.model.CountdownActivity
+import dev.gaidi.dynamicisland.model.MediaActivity
+import dev.gaidi.dynamicisland.model.NotificationActivity
+import dev.gaidi.dynamicisland.model.StopwatchActivity
+import dev.gaidi.dynamicisland.util.TimeFormat
+
+/** Album art, app icons and the fallback square the island draws when a picture is missing. */
+@Composable
+internal fun Artwork(artwork: Any?, size: Dp, corner: Dp) {
+    val shape = RoundedCornerShape(corner)
+    val bitmap = artwork as? Bitmap
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(shape),
+        )
+    } else {
+        Box(Modifier.size(size).clip(shape).background(Color(0xFF2C2C2E)))
+    }
+}
+
+/** Three bars: moving while the track plays, still when it is paused. */
+@Composable
+internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier) {
+    // The parent redraws the island on its clock, so the bars need no timer of their own.
+    val phase = if (playing) (System.currentTimeMillis() % 1200L) / 1200f else 0.2f
+    Canvas(modifier) { equalizer(Color.White, phase) }
+}
+
+/** A round control: the island's answer to a button. */
+@Composable
+internal fun IslandButton(
+    background: Color,
+    content: @Composable () -> Unit,
+    onClick: () -> Unit,
+    size: Dp = 34.dp,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 2))
+            .background(background)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Artwork(media.artwork, size = 54.dp, corner = 12.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = media.title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = media.artist.ifBlank { media.appLabel },
+                color = IslandDim,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPrevious) }) {
+                SkipGlyph(Modifier.size(12.dp), forward = false)
+            }
+            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaPlayPause) }) {
+                if (media.isPlaying) PauseGlyph(Modifier.size(11.dp)) else PlayGlyph(Modifier.size(11.dp))
+            }
+            IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.MediaNext) }) {
+                SkipGlyph(Modifier.size(12.dp), forward = true)
+            }
+        }
+    }
+    if (media.durationMs > 0) {
+        val progress = media.progressAt(nowElapsed)
+        Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF2C2C2E)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress.coerceIn(0.001f, 1f))
+                        .height(3.dp)
+                        .background(Color.White),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(TimeFormat.duration(media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
+                Text("-" + TimeFormat.duration(media.durationMs - media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CallPanel(call: CallActivity, nowWall: Long, onAction: (IslandAction) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFF2C2C2E)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = initials(call.label),
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(call.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val status = when (call.state) {
+                CallState.Incoming -> "Incoming call"
+                CallState.Dialing -> "Calling…"
+                CallState.Held -> "On hold"
+                CallState.Active -> call.startedAtEpochMs?.let { TimeFormat.duration(nowWall - it) } ?: "In call"
+            }
+            Text(status, color = IslandDim, fontSize = 12.sp)
+        }
+        when (call.state) {
+            CallState.Incoming -> {
+                IslandButton(IslandRed, onClick = { onAction(IslandAction.CallEnd) }) {
+                    PhoneGlyph(Modifier.size(16.dp), hangingUp = true)
+                }
+                IslandButton(IslandGreen, onClick = { onAction(IslandAction.CallAnswer) }) {
+                    PhoneGlyph(Modifier.size(16.dp))
+                }
+            }
+            else -> IslandButton(IslandRed, onClick = { onAction(IslandAction.CallEnd) }, size = 38.dp) {
+                PhoneGlyph(Modifier.size(18.dp), hangingUp = true)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TimerPanel(timer: CountdownActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
+    val left = (timer.endsAtElapsedMs - nowElapsed).coerceAtLeast(0)
+    val progress = TimeFormat.progress(nowElapsed, timer.startedAtElapsedMs, timer.endsAtElapsedMs)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(40.dp)) {
+                val stroke = 4.dp.toPx()
+                drawArc(
+                    color = Color(0xFF2C2C2E),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = IslandOrange,
+                    startAngle = -90f,
+                    sweepAngle = 360f * (1f - progress),
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(timer.label.ifBlank { "Timer" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(TimeFormat.countdown(left), color = IslandOrange, fontSize = 13.sp)
+        }
+        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerCancel) }) {
+            CloseGlyph(Modifier.size(13.dp))
+        }
+    }
+}
+
+@Composable
+internal fun StopwatchPanel(watch: StopwatchActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(IslandGreen))
+        Column(Modifier.weight(1f)) {
+            Text(watch.label.ifBlank { "Stopwatch" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(TimeFormat.duration((nowElapsed - watch.startedAtElapsedMs).coerceAtLeast(0)), color = IslandDim, fontSize = 13.sp)
+        }
+        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerCancel) }) {
+            CloseGlyph(Modifier.size(13.dp))
+        }
+    }
+}
+
+@Composable
+internal fun NotificationPanel(notification: NotificationActivity, onAction: (IslandAction) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Artwork(notification.artwork, size = 38.dp, corner = 10.dp)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = notification.appLabel,
+                    color = IslandDim,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (notification.more > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("+${notification.more}", color = IslandDim, fontSize = 11.sp)
+                }
+            }
+            Text(
+                text = notification.current?.title.orEmpty(),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = notification.current?.text.orEmpty(),
+                color = IslandDim,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.Dismiss) }) {
+            CloseGlyph(Modifier.size(12.dp))
+        }
+    }
+}
+
+/** The single letter (or two) an unknown caller's circle shows. */
+internal fun initials(label: String): String {
+    val words = label.trim().split(' ').filter { it.isNotBlank() }
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].take(1).uppercase()
+        else -> (words[0].take(1) + words[1].take(1)).uppercase()
+    }
+}
+

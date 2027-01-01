@@ -1,0 +1,132 @@
+package dev.gaidi.dynamicisland.sources.activity
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import dev.gaidi.dynamicisland.model.CountdownActivity
+import dev.gaidi.dynamicisland.model.IslandActivity
+import dev.gaidi.dynamicisland.model.StopwatchActivity
+import dev.gaidi.dynamicisland.service.IslandStateBus
+
+/**
+ * The live activities: timers and stopwatches now, more kinds later.
+ *
+ * The engine owns only the clock, not the drawing: a kind publishes an [IslandActivity] on the bus
+ * and the island renders it. A new kind is a new data class in the model and a branch in the UI;
+ * nothing here needs to know about it.
+ */
+object LiveActivityEngine {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var running = false
+
+    private data class Countdown(
+        val label: String,
+        val totalMs: Long,
+        val endsAt: Long,
+        val startedAt: Long,
+        var paused: Boolean = false,
+        var remainingWhenPaused: Long = 0,
+    )
+
+    private data class Stopwatch(val label: String, val startedAt: Long, var paused: Boolean = false, var held: Long = 0)
+
+    private val countdowns = mutableMapOf<String, Countdown>()
+    private val stopwatches = mutableMapOf<String, Stopwatch>()
+
+    fun start(context: Context) {
+        if (running) return
+        running = true
+        handler.post(tick)
+    }
+
+    fun stopAll() {
+        countdowns.clear()
+        stopwatches.clear()
+        IslandStateBus.withdrawKind(ID_PREFIX)
+        running = false
+        handler.removeCallbacksAndMessages(null)
+    }
+
+    fun addCountdown(id: String, label: String, durationMs: Long) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        countdowns[id] = Countdown(label, durationMs, now + durationMs, now)
+        publishAll()
+    }
+
+    fun addStopwatch(id: String, label: String) {
+        stopwatches[id] = Stopwatch(label, android.os.SystemClock.elapsedRealtime())
+        publishAll()
+    }
+
+    fun togglePause(id: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        countdowns[id]?.let { c ->
+            if (c.paused) {
+                c.endsAt = now + c.remainingWhenPaused
+                c.startedAt = now - (c.totalMs - c.remainingWhenPaused)
+                c.paused = false
+            } else {
+                c.remainingWhenPaused = (c.endsAt - now).coerceAtLeast(0)
+                c.paused = true
+            }
+        }
+        stopwatches[id]?.let { s ->
+            if (s.paused) {
+                s.startedAt = now - s.held
+                s.paused = false
+            } else {
+                s.held = now - s.startedAt
+                s.paused = true
+            }
+        }
+        publishAll()
+    }
+
+    fun cancel(id: String) {
+        countdowns.remove(id)
+        stopwatches.remove(id)
+        IslandStateBus.withdraw("$ID_PREFIX$id")
+    }
+
+    /** The ids the tests and the settings screen use: a countdown and a stopwatch, one each. */
+    const val COUNTDOWN_ID = "countdown"
+    const val STOPWATCH_ID = "stopwatch"
+    const val ID_PREFIX = "timer:"
+
+    private val tick = object : Runnable {
+        override fun run() {
+            publishAll()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun publishAll() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val finished = countdowns.filterValues { !it.paused && it.endsAt <= now }.keys
+        finished.forEach { countdowns.remove(it) }
+        for ((id, c) in countdowns) {
+            IslandStateBus.publish(
+                CountdownActivity(
+                    id = "$ID_PREFIX$id",
+                    label = c.label,
+                    endsAtElapsedMs = c.endsAt,
+                    startedAtElapsedMs = c.startedAt,
+                    paused = c.paused,
+                ),
+            )
+        }
+        for ((id, s) in stopwatches) {
+            IslandStateBus.publish(
+                StopwatchActivity(
+                    id = "$ID_PREFIX$id",
+                    label = s.label,
+                    startedAtElapsedMs = if (s.paused) now - s.held else s.startedAt,
+                ),
+            )
+        }
+    }
+
+    /** Every activity the engine is running, for the settings screen and for tests. */
+    fun snapshot(): List<IslandActivity> = countdowns.keys.map { "$ID_PREFIX$it" } + stopwatches.keys.map { "$ID_PREFIX$it" }
+}

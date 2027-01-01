@@ -1,0 +1,233 @@
+package dev.gaidi.dynamicisland.settings
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.gaidi.dynamicisland.model.IslandSettings
+import dev.gaidi.dynamicisland.service.IslandService
+import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
+
+/**
+ * Everything the island needs from the user in one screen: the overlay, the notification listener,
+ * the telephone permissions, and what the island is allowed to show.
+ */
+class SettingsActivity : ComponentActivity() {
+
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val prefs = remember { Prefs.of(this) }
+            var settings by remember { mutableStateOf(prefs.read()) }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF000000))
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("Dynamic Island", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "The island hugs the Pixel 8 camera hole and opens for calls, music, timers and notifications.",
+                    color = Color(0xFF8E8E93),
+                    fontSize = 13.sp,
+                )
+
+                Section("Permissions") {
+                    PermissionRow(
+                        title = "Draw over other apps",
+                        granted = Settings.canDrawOverlays(this@SettingsActivity),
+                        onAsk = {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                        },
+                    )
+                    PermissionRow(
+                        title = "Notification access",
+                        granted = notificationAccessGranted(),
+                        onAsk = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                    )
+                    PermissionRow(
+                        title = "Phone state and answering calls",
+                        granted = phonePermissionsGranted(),
+                        onAsk = {
+                            askPermissions.launch(
+                                arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS),
+                            )
+                        },
+                    )
+                    PermissionRow(
+                        title = "Show island notifications",
+                        granted = notificationPermissionGranted(),
+                        onAsk = { askPermissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) },
+                    )
+                }
+
+                Section("What the island shows") {
+                    Toggle("Calls", settings.call) { settings = write(prefs, settings.copy(call = it)) }
+                    Toggle("Timers and stopwatches", settings.timer) { settings = write(prefs, settings.copy(timer = it)) }
+                    Toggle("Music", settings.media) { settings = write(prefs, settings.copy(media = it)) }
+                    Toggle("Notifications", settings.notification) { settings = write(prefs, settings.copy(notification = it)) }
+                }
+
+                Section("Privacy") {
+                    Toggle("Hide notification text", settings.hideNotificationContent) {
+                        settings = write(prefs, settings.copy(hideNotificationContent = it))
+                    }
+                    Text(
+                        text = "A notification the phone marks private never shows its text, whatever this is set to.",
+                        color = Color(0xFF8E8E93),
+                        fontSize = 12.sp,
+                    )
+                }
+
+                Section("Island size") {
+                    Text("${settings.sizePercent}%", color = Color.White, fontSize = 13.sp)
+                    Slider(
+                        value = settings.sizePercent.toFloat(),
+                        onValueChange = { settings = write(prefs, settings.copy(sizePercent = it.toInt())) },
+                        valueRange = 80f..140f,
+                    )
+                }
+
+                Section("Run") {
+                    Button(onClick = { startIsland() }, modifier = Modifier.fillMaxWidth()) { Text("Start the island") }
+                    Button(onClick = { stopIsland() }, modifier = Modifier.fillMaxWidth()) { Text("Stop the island") }
+                    Button(onClick = { startTimer(seconds = 300) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Try a 5 minute timer")
+                    }
+                    Button(onClick = { startStopwatch() }, modifier = Modifier.fillMaxWidth()) { Text("Try a stopwatch") }
+                    Button(onClick = { LiveActivityEngine.cancel(LiveActivityEngine.COUNTDOWN_ID) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Clear the timer")
+                    }
+                }
+
+                Text(
+                    text = "Version ${BuildConfig.VERSION_NAME} · the island never uses root",
+                    color = Color(0xFF636366),
+                    fontSize = 11.sp,
+                )
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Settings.canDrawOverlays(this)) startIsland()
+    }
+
+    private fun write(prefs: Prefs, next: IslandSettings): IslandSettings {
+        prefs.update { next }
+        return next
+    }
+
+    private fun startIsland() {
+        runCatching { startForegroundService(Intent(this, IslandService::class.java)) }
+    }
+
+    private fun stopIsland() {
+        startService(Intent(this, IslandService::class.java).setAction(IslandService.ACTION_STOP))
+    }
+
+    private fun startTimer(seconds: Long) {
+        LiveActivityEngine.addCountdown(LiveActivityEngine.COUNTDOWN_ID, "Timer", seconds * 1000)
+        startIsland()
+    }
+
+    private fun startStopwatch() {
+        LiveActivityEngine.addStopwatch(LiveActivityEngine.STOPWATCH_ID, "Stopwatch")
+        startIsland()
+    }
+
+    private fun notificationAccessGranted(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
+        return enabled.contains(packageName)
+    }
+
+    private fun phonePermissionsGranted(): Boolean =
+        checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun notificationPermissionGranted(): Boolean =
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    @Composable
+    private fun Section(title: String, content: @Composable () -> Unit) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF1C1C1E), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+
+    @Composable
+    private fun Toggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = Color.White, fontSize = 14.sp)
+            Switch(checked = checked, onCheckedChange = onChange)
+        }
+    }
+
+    @Composable
+    private fun PermissionRow(title: String, granted: Boolean, onAsk: () -> Unit) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onAsk() },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, color = Color.White, fontSize = 14.sp)
+            Text(if (granted) "Granted" else "Tap to allow", color = if (granted) Color(0xFF30D158) else Color(0xFFFF9F0A), fontSize = 12.sp)
+        }
+    }
+}
