@@ -63,7 +63,13 @@ class IslandResolverTest {
     @Test
     fun thePriorityOrderItself() {
         assertEquals(
-            listOf(ActivityKind.Call, ActivityKind.Timer, ActivityKind.Media, ActivityKind.Notification),
+            listOf(
+                ActivityKind.Call,
+                ActivityKind.Timer,
+                ActivityKind.Media,
+                ActivityKind.Notification,
+                ActivityKind.Weather,
+            ),
             ActivityKind.entries,
         )
     }
@@ -88,13 +94,14 @@ class IslandResolverTest {
 
     @Test
     fun theWeatherIsTheLastThingToTakeTheIsland() {
+        val shown = on.copy(weather = true)
         val everything = listOf(weather, notification, media, timer, call)
-        assertEquals(ActivityKind.Call, IslandResolver.resolve(everything, on)?.kind)
-        assertEquals(ActivityKind.Weather, IslandResolver.resolve(listOf(weather), on)?.kind)
+        assertEquals(ActivityKind.Call, IslandResolver.resolve(everything, shown)?.kind)
+        assertEquals(ActivityKind.Weather, IslandResolver.resolve(listOf(weather), shown)?.kind)
         val withoutCall = listOf(weather, notification, media, timer)
-        assertEquals(ActivityKind.Timer, IslandResolver.resolve(withoutCall, on)?.kind)
+        assertEquals(ActivityKind.Timer, IslandResolver.resolve(withoutCall, shown)?.kind)
         val quiet = listOf(weather, notification)
-        assertEquals(ActivityKind.Notification, IslandResolver.resolve(quiet, on)?.kind)
+        assertEquals(ActivityKind.Notification, IslandResolver.resolve(quiet, shown)?.kind)
     }
 
     @Test
