@@ -58,7 +58,7 @@ jobs:
 
       # Lint is clean now, so it is allowed to fail the build: a regression should stop here.
       - name: Lint
-        run: ./gradlew :app:lintDebug --stacktrace
+        run: gradle :app:lintDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
