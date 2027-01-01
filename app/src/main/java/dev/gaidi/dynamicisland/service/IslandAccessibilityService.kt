@@ -90,6 +90,7 @@ class IslandAccessibilityService :
     private var hole by mutableStateOf<CameraHole?>(null)
     private var screenWidthPx by mutableStateOf(0f)
     private var bannerJob: Job? = null
+    private var chargingJob: Job? = null
     private var lastBanner: Any? = null
 
     private val main: IslandActivity?
@@ -190,10 +191,18 @@ class IslandAccessibilityService :
         val level = getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         IslandStateBus.publish(ChargingActivity(level = level))
-        // The notice says its piece and then gets out of the way, as the island does on iOS.
-        bannerJob?.cancel()
-        bannerJob = scope.launch {
-            delay(BANNER_MS)
+        // The bolt follows the cable itself, a few times a minute, instead of trusting one broadcast:
+        // a shared banner timer used to be cancelled by the next notification and left the bolt up.
+        chargingJob?.cancel()
+        chargingJob = scope.launch {
+            val deadline = System.currentTimeMillis() + CHARGE_LIMIT_MS
+            while (System.currentTimeMillis() < deadline) {
+                delay(CHARGE_POLL_MS)
+                if (!chargingNow()) {
+                    IslandStateBus.withdraw(ChargingActivity.ID)
+                    return@launch
+                }
+            }
             IslandStateBus.withdraw(ChargingActivity.ID)
         }
     }
@@ -440,12 +449,15 @@ class IslandAccessibilityService :
         media.stop()
         calls.stop()
         weather.stop()
+        chargingJob?.cancel()
         Control.attach(null, null)
         registry.currentState = Lifecycle.State.DESTROYED
     }
 
     companion object {
         private const val SHRINK_MS = 520L
+        private const val CHARGE_POLL_MS = 5_000L
+        private const val CHARGE_LIMIT_MS = 30 * 60_000L
         private const val TAG = "IslandService"
     private const val BANNER_MS = 4500L
 
