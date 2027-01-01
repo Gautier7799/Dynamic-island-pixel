@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.BuildConfig
+import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandSettings
 import dev.gaidi.dynamicisland.service.IslandAccessibilityService
