@@ -74,7 +74,7 @@ class IslandAccessibilityService :
     private var scope = MainScope()
     private var window: ComposeView? = null
     private lateinit var params: WindowManager.LayoutParams
-    private lateinit var windows: WindowManager
+    private lateinit var wm: WindowManager
     private val media by lazy { MediaSource(this) }
     private val calls by lazy { CallSource(this) }
 
@@ -117,7 +117,7 @@ class IslandAccessibilityService :
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        windows = getSystemService(WindowManager::class.java)
+        wm = getSystemService(WindowManager::class.java)
         registry.currentState = Lifecycle.State.RESUMED
         registerReceiver(
             receiver,
@@ -230,15 +230,15 @@ class IslandAccessibilityService :
         }
         window = view
         place()
-        runCatching { windows.addView(view, params) }
+        runCatching { wm.addView(view, params) }
     }
 
     /** Puts the window on the camera hole, and hides it where it does not belong. */
     private fun place() {
         val view = window ?: return
-        val metrics = windows.maximumWindowMetrics
+        val metrics = wm.maximumWindowMetrics
         screenWidthPx = metrics.bounds.width().toFloat()
-        hole = readCameraHole(windows)
+        hole = readCameraHole(wm)
         val density = resources.displayMetrics.density
         val bounds = IslandGeometry.compact(
             hole, screenWidthPx, density,
@@ -258,7 +258,7 @@ class IslandAccessibilityService :
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val show = Prefs.of(this).enabled && portrait && !locked
         view.visibility = if (show) View.VISIBLE else View.GONE
-        if (view.isAttachedToWindow) runCatching { windows.updateViewLayout(view, params) }
+        if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
     }
 
     private fun onAction(action: IslandAction) {
@@ -326,7 +326,7 @@ class IslandAccessibilityService :
         scope.cancel()
         scope = MainScope()
         runCatching { unregisterReceiver(receiver) }
-        runCatching { windows.removeView(view) }
+        runCatching { wm.removeView(view) }
         media.stop()
         calls.stop()
         Control.attach(null, null)
