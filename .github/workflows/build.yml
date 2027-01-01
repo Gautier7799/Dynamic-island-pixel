@@ -15,7 +15,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      # Resolve the event's advertised branch/ref, not the raw event SHA.
+      # This avoids checkout failing when the server will not advertise the
+      # commit object directly to a shallow fetch.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-java@v4
         with:
