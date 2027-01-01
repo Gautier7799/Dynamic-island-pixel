@@ -127,7 +127,12 @@ class SettingsActivity : ComponentActivity() {
                     Slider(
                         value = settings.sizePercent.toFloat(),
                         onValueChange = { settings = write(prefs, settings.copy(sizePercent = it.toInt())) },
-                        valueRange = 80f..140f,
+                        valueRange = 70f..120f,
+                    )
+                    Text(
+                        text = "100% is the pill iOS draws on this screen: as wide as the camera hole plus a little air, so the clock and the signal icons keep their room.",
+                        color = Color(0xFF8E8E93),
+                        fontSize = 12.sp,
                     )
                 }
 

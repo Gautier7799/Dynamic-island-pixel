@@ -29,9 +29,13 @@ data class CameraHole(val left: Float, val top: Float, val width: Float, val hei
 
 object IslandGeometry {
 
-    /** A pill wider than the hole, as iOS draws it: the hole sits inside, the pill is the shape. */
-    const val COMPACT_MIN_WIDTH_DP = 126f
-    const val COMPACT_HEIGHT_DP = 37f
+    /**
+     * The resting pill, in dp. iOS draws its island about a third of the screen wide and a little
+     * taller than the sensor: here 108 x 30 dp, which on a Pixel 8 leaves the status bar's clock and
+     * signal icons clear on both sides, exactly the space Apple's island sits in.
+     */
+    const val COMPACT_MIN_WIDTH_DP = 108f
+    const val COMPACT_HEIGHT_DP = 30f
     const val HOLE_PADDING_DP = 4f
     const val EXPANDED_MAX_WIDTH_DP = 380f
     const val SCREEN_MARGIN_DP = 8f

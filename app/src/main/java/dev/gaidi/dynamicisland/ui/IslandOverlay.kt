@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.gaidi.dynamicisland.geometry.CameraHole
+import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.CallState
 import dev.gaidi.dynamicisland.model.CountdownActivity
@@ -68,24 +70,37 @@ internal val IslandOrange = Color(0xFFFF9F0A)
 private data class Clocks(val wall: Long, val elapsed: Long)
 
 /**
- * The island itself: one shape that changes size, never a second window. The compact pill and the
- * open panel are the same composable, so the phone resizes the overlay as the shape animates and
- * no part of the screen is covered by an invisible window.
+ * The island: one shape with a size the phone's own camera hole decides.
  *
- * [topInsetPx] places the pill over the camera hole the phone reports; the pill is black, so the
- * hole disappears inside it, the way iOS hides its sensor housing.
+ * The resting pill is taken from [IslandGeometry] — a little wider and taller than the hole, centred
+ * on it — and its content never changes it. That is the whole point of the shape: on a Pixel 8 the
+ * pill is about a third of the screen wide, so the status bar's clock and signal icons keep the room
+ * they need beside it, which is the space Apple's island sits in. Only the open panel follows its
+ * content, and both are the same composable, so the window resizes with the shape instead of a
+ * second, invisible window covering the screen.
  */
 @Composable
 fun IslandOverlay(
     activity: IslandActivity,
     expanded: Boolean,
+    hole: CameraHole?,
+    screenWidthPx: Float,
     topInsetPx: Float,
+    scale: Float,
     onAction: (IslandAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val topInset = with(LocalDensity.current) { topInsetPx.toDp() }
-    var clocks by remember { mutableStateOf(Clocks(System.currentTimeMillis(), SystemClock.elapsedRealtime())) }
+    val density = LocalDensity.current.density
+    val compact = IslandGeometry.compact(hole, screenWidthPx, density, scale)
+    val wide = IslandGeometry.expanded(hole, screenWidthPx, density, contentHeightPx = 0f, scale)
 
+    val compactWidth = (compact.width / density).dp
+    val compactHeight = (compact.height / density).dp
+    val expandedWidth = (wide.width / density).dp
+    // With a hole the pill sits on it and hides it; without one it starts under the status bar.
+    val top = ((if (hole != null) compact.top else topInsetPx) / density).dp
+
+    var clocks by remember { mutableStateOf(Clocks(System.currentTimeMillis(), SystemClock.elapsedRealtime())) }
     LaunchedEffect(activity.id, expanded) {
         while (true) {
             clocks = Clocks(System.currentTimeMillis(), SystemClock.elapsedRealtime())
@@ -93,11 +108,11 @@ fun IslandOverlay(
         }
     }
 
-    val shape = RoundedCornerShape(if (expanded) 30.dp else 40.dp)
+    val shape = RoundedCornerShape(if (expanded) 28.dp else compactHeight / 2)
 
     Box(
         modifier = modifier
-            .padding(top = topInset)
+            .padding(top = top)
             .animateContentSize(animationSpec = tween(320))
             .clip(shape)
             .background(IslandBlack)
@@ -114,51 +129,52 @@ fun IslandOverlay(
             },
     ) {
         Crossfade(targetState = expanded to activity, animationSpec = tween(220), label = "island") { state ->
-            if (state.first) ExpandedIsland(state.second, clocks, onAction) else CompactIsland(state.second, clocks, onAction)
+            if (state.first) {
+                ExpandedIsland(state.second, clocks, expandedWidth, onAction)
+            } else {
+                CompactIsland(state.second, clocks, compactWidth, compactHeight, onAction)
+            }
         }
     }
 }
 
+/**
+ * The resting pill: indicators only, never a sentence. A title that does not fit is cut, because a
+ * pill that grows with its text is not an island — it is a banner over the status bar.
+ */
 @Composable
-private fun CompactIsland(activity: IslandActivity, clocks: Clocks, onAction: (IslandAction) -> Unit) {
+private fun CompactIsland(
+    activity: IslandActivity,
+    clocks: Clocks,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    onAction: (IslandAction) -> Unit,
+) {
     Row(
         modifier = Modifier
-            .height(37.dp)
-            .clickable { onAction(IslandAction.ToggleExpanded) }
-            .padding(horizontal = 12.dp),
+            .width(width)
+            .height(height)
+            .clickable { onAction(IslandAction.ToggleExpanded) },
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (activity) {
             is MediaActivity -> {
-                Artwork(activity.artwork, size = 22.dp, corner = 8.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = activity.title,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(110.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Equalizer(playing = activity.isPlaying, modifier = Modifier.size(width = 16.dp, height = 14.dp))
+                Artwork(activity.artwork, size = 18.dp, corner = 7.dp)
+                Spacer(Modifier.width(6.dp))
+                Equalizer(playing = activity.isPlaying, modifier = Modifier.size(width = 14.dp, height = 12.dp))
             }
 
             is CallActivity -> {
                 Dot(if (activity.state == CallState.Incoming) IslandGreen else IslandBlue)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = activity.label,
+                    text = activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }
+                        ?: activity.label.take(10),
                     color = Color.White,
                     fontSize = 11.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(120.dp),
                 )
-                activity.startedAtEpochMs?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(TimeFormat.duration(clocks.wall - it), color = IslandDim, fontSize = 11.sp)
-                }
             }
 
             is CountdownActivity -> {
@@ -168,34 +184,28 @@ private fun CompactIsland(activity: IslandActivity, clocks: Clocks, onAction: (I
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(activity.label, color = IslandDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             is StopwatchActivity -> {
                 Dot(IslandGreen)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0)),
                     color = Color.White,
                     fontSize = 12.sp,
                 )
-                Spacer(Modifier.width(10.dp))
-                Text(activity.label, color = IslandDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
             is NotificationActivity -> {
                 Dot(IslandBlue)
-                Spacer(Modifier.width(8.dp))
-                Text(activity.appLabel, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = activity.current?.title.orEmpty(),
-                    color = IslandDim,
+                    text = activity.appLabel,
+                    color = Color.White,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(110.dp),
+                    modifier = Modifier.width(62.dp),
                 )
             }
         }
@@ -203,11 +213,16 @@ private fun CompactIsland(activity: IslandActivity, clocks: Clocks, onAction: (I
 }
 
 @Composable
-private fun ExpandedIsland(activity: IslandActivity, clocks: Clocks, onAction: (IslandAction) -> Unit) {
+private fun ExpandedIsland(
+    activity: IslandActivity,
+    clocks: Clocks,
+    width: androidx.compose.ui.unit.Dp,
+    onAction: (IslandAction) -> Unit,
+) {
     Column(
         modifier = Modifier
-            .width(340.dp)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
+            .width(width)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (activity) {

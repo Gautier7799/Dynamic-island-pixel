@@ -109,7 +109,7 @@ data class IslandSettings(
     val media: Boolean = true,
     val notification: Boolean = true,
     val hideNotificationContent: Boolean = false,
-    /** Percent, 100 keeps the pill as the phone's own cutout asks for. */
+    /** Percent of the resting size; 100 is the pill iOS would draw on this screen. */
     val sizePercent: Int = 100,
 ) {
     fun enabled(kind: ActivityKind): Boolean = when (kind) {

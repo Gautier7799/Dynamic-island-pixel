@@ -7,17 +7,15 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.provider.Settings
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.ViewModelStore
@@ -32,7 +30,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.gaidi.dynamicisland.IslandApp
 import dev.gaidi.dynamicisland.R
 import dev.gaidi.dynamicisland.geometry.CameraHole
-import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.IslandActivity
 import dev.gaidi.dynamicisland.model.IslandResolver
 import dev.gaidi.dynamicisland.settings.Prefs
@@ -49,8 +46,9 @@ import kotlinx.coroutines.launch
  * The window the island lives in.
  *
  * One overlay, sized by its content: the phone lays the window out again as the Compose shape
- * animates, so the island never covers more of the screen than it draws on. With nothing to show
- * the content is zero-sized, which leaves nothing to touch and no black band on the screen.
+ * animates, so the island never covers more of the screen than it draws on. The shape's own size
+ * comes from the display cutout, which is measured here and handed to the UI as pixels, so a turn of
+ * the phone moves the pill rather than stretching it.
  */
 class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStoreOwner {
 
@@ -61,6 +59,8 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     private var window: ComposeView? = null
     private var activity by mutableStateOf<IslandActivity?>(null)
     private var expanded by mutableStateOf(false)
+    private var hole by mutableStateOf<CameraHole?>(null)
+    private var screenWidthPx by mutableStateOf(0f)
     private var topInsetPx by mutableStateOf(0f)
 
     private val media by lazy { MediaSource(this) }
@@ -85,15 +85,15 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_STOP -> stopSelf()
-            ACTION_REFRESH -> measureTopInset()
+            ACTION_REFRESH -> measure()
         }
         return START_STICKY
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // A turn of the phone moves the hole: the pill has to be placed again, not merely redrawn.
-        measureTopInset()
+        // A turn of the phone moves the hole, so the pill is placed again rather than stretched.
+        measure()
     }
 
     override fun onDestroy() {
@@ -106,13 +106,11 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     }
 
     private fun observe() {
-        val prefs = Prefs.of(this)
         lifecycleScope.launch {
-            combine(IslandStateBus.activities, prefs.settings) { activities, settings ->
+            combine(IslandStateBus.activities, Prefs.of(this@IslandService).settings) { activities, settings ->
                 IslandResolver.resolve(activities.values.toList(), settings)
             }.collect { resolved ->
-                val changed = resolved?.id != activity?.id
-                if (changed) expanded = false
+                if (resolved?.id != activity?.id) expanded = false
                 activity = resolved
                 if (window == null) attachWindow()
             }
@@ -139,47 +137,41 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        val added = runCatching { windowManager.addView(compose, layout) }.isSuccess
-        if (!added) return
+        if (runCatching { windowManager.addView(compose, layout) }.isFailure) return
         window = compose
-        measureTopInset()
+        measure()
         attachContent(compose)
     }
 
     private fun attachContent(compose: ComposeView) {
         compose.setContent {
             val shown = activity
-            val settings = Prefs.of(this@IslandService).settings.value
-            val scale = settings.sizePercent.coerceIn(60, 160) / 100f
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
-                if (shown == null) {
-                    Spacer(Modifier.size(0.dp))
-                } else {
-                    IslandOverlay(
-                        activity = shown,
-                        expanded = expanded,
-                        topInsetPx = topInsetPx,
-                        onAction = ::onAction,
-                    )
-                }
+            val scale = Prefs.of(this@IslandService).settings.value.sizePercent.coerceIn(70, 130) / 100f
+            if (shown == null) {
+                // Nothing to show: a zero-sized window, so nothing on the screen can be touched.
+                Spacer(Modifier.size(0.dp))
+            } else {
+                IslandOverlay(
+                    activity = shown,
+                    expanded = expanded,
+                    hole = hole,
+                    screenWidthPx = screenWidthPx,
+                    topInsetPx = topInsetPx,
+                    scale = scale,
+                    onAction = ::onAction,
+                )
             }
         }
     }
 
-    /** The pill starts at the camera hole's own top edge, less the air the geometry keeps around it. */
-    private fun measureTopInset() {
+    /** The camera hole and the room around it, in pixels, as the phone reports them now. */
+    private fun measure() {
         val metrics = windowManager.currentWindowMetrics
-        val cutout = metrics.windowInsets.displayCutout
-        val density = resources.displayMetrics.density
-        val hole = cutout?.boundingRects?.firstOrNull()?.let {
+        screenWidthPx = metrics.bounds.width().toFloat()
+        hole = metrics.windowInsets.displayCutout?.boundingRects?.firstOrNull()?.let {
             CameraHole(it.left.toFloat(), it.top.toFloat(), it.width().toFloat(), it.height().toFloat())
         }
-        topInsetPx = if (hole != null) {
-            IslandGeometry.compact(hole, metrics.bounds.width().toFloat(), density).top
-        } else {
-            metrics.windowInsets.getInsets(android.view.WindowInsets.Type.statusBars()).top.toFloat()
-        }
+        topInsetPx = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top.toFloat()
     }
 
     private fun onAction(action: IslandAction) {
