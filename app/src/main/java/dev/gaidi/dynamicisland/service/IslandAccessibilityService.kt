@@ -1,5 +1,6 @@
 package dev.gaidi.dynamicisland.service
 
+import android.util.Log
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.ActivityOptions

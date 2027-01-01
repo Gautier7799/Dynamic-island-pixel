@@ -79,6 +79,7 @@ object IslandGeometry {
         ActivityKind.Timer -> 124f
         ActivityKind.Media -> HIG_EXPANDED_MAX_HEIGHT_DP
         ActivityKind.Notification -> 144f
+        ActivityKind.Charging -> 0f
         ActivityKind.Weather -> 120f
     }
 
