@@ -75,11 +75,11 @@ object IslandGeometry {
      * live activity at 160 pt, and the shape is fitted to the measured content inside that range.
      */
     fun panelWindowHeightDp(kind: ActivityKind): Float = when (kind) {
-        ActivityKind.Call -> 140f
-        ActivityKind.Timer -> 132f
+        ActivityKind.Call -> HIG_EXPANDED_MAX_HEIGHT_DP
+        ActivityKind.Timer -> 124f
         ActivityKind.Media -> HIG_EXPANDED_MAX_HEIGHT_DP
-        ActivityKind.Notification -> 180f
-        ActivityKind.Weather -> 150f
+        ActivityKind.Notification -> 144f
+        ActivityKind.Weather -> 120f
     }
 
     /** The height the shape itself takes, once the panel has been measured. */

@@ -1,5 +1,6 @@
 package dev.gaidi.dynamicisland.ui
 
+import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -13,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.tween
@@ -112,6 +114,10 @@ fun IslandOverlay(
     onAction: (IslandAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The service hides the window when the phone turns; this makes sure nothing is drawn either,
+    // because the window's own report can lag a rotation by a frame or two.
+    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+
     val density = LocalDensity.current.density
     val compact = IslandGeometry.compact(
         hole, screenWidthPx, density,
@@ -241,7 +247,11 @@ private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clo
             else -> null
         }
         if (activity is MediaActivity) {
-            Equalizer(playing = activity.isPlaying, modifier = Modifier.size(width = 16.dp, height = 13.dp))
+            Equalizer(
+                playing = activity.isPlaying,
+                modifier = Modifier.size(width = 16.dp, height = 13.dp),
+                color = accentOf(activity),
+            )
         } else if (reading != null) {
             Text(
                 text = reading,

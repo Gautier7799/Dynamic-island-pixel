@@ -63,7 +63,13 @@ data class MediaActivity(
     val durationMs: Long = 0,
     val speed: Float = 1f,
     val positionAtElapsedMs: Long = 0,
+    /** The artwork's own colour, so the island wears the song rather than a fixed palette. */
+    val accent: Int = NONE,
 ) : IslandActivity {
+    companion object {
+        /** No colour to wear: the island falls back to white. */
+        const val NONE = -1
+    }
     override val kind: ActivityKind get() = ActivityKind.Media
 
     /** Where playback has reached, allowing for the time since the session last reported a position. */

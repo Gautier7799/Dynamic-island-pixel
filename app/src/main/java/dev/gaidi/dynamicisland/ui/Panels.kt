@@ -65,7 +65,10 @@ internal fun Artwork(artwork: Any?, size: Dp, corner: Dp) {
 
 /** Three bars: moving while the track plays, still when it is paused. */
 @Composable
-internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier) {
+internal fun accentOf(media: MediaActivity): Color =
+    if (media.accent == MediaActivity.NONE) Color.White else Color(media.accent)
+
+internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier, color: Color = Color.White) {
     val moving by rememberInfiniteTransition(label = "bars").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -173,7 +176,7 @@ internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (Islan
                         Modifier
                             .fillMaxWidth(media.progressAt(nowElapsed).coerceIn(0.001f, 1f))
                             .height(3.dp)
-                            .background(Color.White),
+                            .background(accentOf(media)),
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -192,39 +195,58 @@ internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (Islan
 
 @Composable
 internal fun CallPanel(call: CallActivity, nowWall: Long, onAction: (IslandAction) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFF2C2C2E)),
-            contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF2C2C2E)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initials(call.label),
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Column {
+                Text(
+                    call.label,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val status = when (call.state) {
+                    CallState.Incoming -> "Incoming call"
+                    CallState.Dialing -> "Calling…"
+                    CallState.Held -> "On hold"
+                    CallState.Active -> call.startedAtEpochMs?.let { TimeFormat.duration(nowWall - it) } ?: "In call"
+                }
+                Text(status, color = IslandDim, fontSize = 13.sp)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = initials(call.label),
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text(call.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val status = when (call.state) {
-                CallState.Incoming -> "Incoming call"
-                CallState.Dialing -> "Calling…"
-                CallState.Held -> "On hold"
-                CallState.Active -> call.startedAtEpochMs?.let { TimeFormat.duration(nowWall - it) } ?: "In call"
-            }
-            Text(status, color = IslandDim, fontSize = 12.sp)
-        }
-        when (call.state) {
-            CallState.Incoming -> {
-                IslandButton(IslandRed, onClick = { onAction(IslandAction.CallEnd) }) {
-                    PhoneGlyph(Modifier.size(16.dp), hangingUp = true)
+            if (call.state == CallState.Incoming) {
+                Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) {
+                    IslandButton(IslandRed, size = 52.dp, onClick = { onAction(IslandAction.CallEnd) }) {
+                        PhoneGlyph(Modifier.size(22.dp), hangingUp = true)
+                    }
+                    IslandButton(IslandGreen, size = 52.dp, onClick = { onAction(IslandAction.CallAnswer) }) {
+                        PhoneGlyph(Modifier.size(22.dp))
+                    }
                 }
-                IslandButton(IslandGreen, onClick = { onAction(IslandAction.CallAnswer) }) {
-                    PhoneGlyph(Modifier.size(16.dp))
+            } else {
+                IslandButton(IslandRed, size = 52.dp, onClick = { onAction(IslandAction.CallEnd) }) {
+                    PhoneGlyph(Modifier.size(22.dp), hangingUp = true)
                 }
-            }
-            else -> IslandButton(IslandRed, onClick = { onAction(IslandAction.CallEnd) }, size = 38.dp) {
-                PhoneGlyph(Modifier.size(18.dp), hangingUp = true)
             }
         }
     }
@@ -280,52 +302,57 @@ internal fun StopwatchPanel(watch: StopwatchActivity, nowElapsed: Long, onAction
 
 @Composable
 internal fun NotificationPanel(notification: NotificationActivity, onAction: (IslandAction) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Artwork(notification.artwork, size = 38.dp, corner = 10.dp)
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Artwork(notification.artwork, size = 40.dp, corner = 12.dp)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = notification.appLabel,
+                        color = IslandDim,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (notification.more > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("+${notification.more}", color = IslandDim, fontSize = 11.sp)
+                    }
+                }
                 Text(
-                    text = notification.appLabel,
-                    color = IslandDim,
-                    fontSize = 11.sp,
+                    text = notification.current?.title.orEmpty(),
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (notification.more > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("+${notification.more}", color = IslandDim, fontSize = 11.sp)
-                }
+                Text(
+                    text = notification.current?.text.orEmpty(),
+                    color = IslandDim,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
+                CloseGlyph(Modifier.size(12.dp))
             }
             Text(
-                text = notification.current?.title.orEmpty(),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                text = "Tap to open in ${notification.appLabel}",
+                color = IslandDim,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = notification.current?.text.orEmpty(),
-                color = IslandDim,
-                fontSize = 12.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
-        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.Dismiss) }) {
-            CloseGlyph(Modifier.size(12.dp))
-        }
-    }
-}
-
-/** The single letter (or two) an unknown caller's circle shows. */
-internal fun initials(label: String): String {
-    val words = label.trim().split(' ').filter { it.isNotBlank() }
-    return when {
-        words.isEmpty() -> "?"
-        words.size == 1 -> words[0].take(1).uppercase()
-        else -> (words[0].take(1) + words[1].take(1)).uppercase()
     }
 }
 
@@ -335,19 +362,19 @@ internal val WeatherBlue = Color(0xFF7FC3FF)
 @Composable
 fun WeatherPanel(activity: WeatherActivity) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = activity.glyph, fontSize = 32.sp)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = "${activity.temperatureC}°",
                 color = Color.White,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Light,
             )
             Text(text = activity.label, color = WeatherBlue, fontSize = 13.sp)
         }
+        Text(text = activity.glyph, fontSize = 40.sp, color = WeatherBlue)
     }
 }
