@@ -2,9 +2,12 @@ package dev.gaidi.dynamicisland.service
 
 import android.util.Log
 import dev.gaidi.dynamicisland.model.IslandActivity
+import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.ChargingActivity
+import dev.gaidi.dynamicisland.model.CountdownActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
+import dev.gaidi.dynamicisland.model.StopwatchActivity
 import dev.gaidi.dynamicisland.sources.activity.LiveActivityEngine
 import dev.gaidi.dynamicisland.sources.call.CallSource
 import dev.gaidi.dynamicisland.sources.media.MediaSource
@@ -44,13 +47,16 @@ object Control {
         if (worked && closes) onDone()
     }
 
-    private fun dismiss(activity: IslandActivity?): Boolean {
-        when (activity) {
-            is NotificationActivity -> IslandStateBus.withdraw(activity.id)
-            is MediaActivity, is ChargingActivity -> IslandStateBus.withdraw(activity.id)
-            else -> Unit
+    private fun dismiss(activity: IslandActivity?): Boolean = when (activity) {
+        null -> false
+        // A running timer or stopwatch is not a notification: closing its card has to stop it,
+        // otherwise the cross closes the panel and the clock keeps running behind it.
+        is CountdownActivity, is StopwatchActivity -> cancel(activity)
+        is CallActivity -> false
+        else -> {
+            IslandStateBus.withdraw(activity.id)
+            true
         }
-        return true
     }
 
     private fun cancel(activity: IslandActivity?): Boolean {

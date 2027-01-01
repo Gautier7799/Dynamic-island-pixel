@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -181,10 +182,10 @@ fun IslandOverlay(
     val manualShiftDp = if (pill.auto) 0f else pill.xOffsetDp
     Box(
         modifier = modifier
-            .offset {
-                val width = shapeWidth.value.roundToPx()
-                IntOffset(((screenWidthPx - width) / 2f + manualShiftDp * density).toInt(), 0)
-            }
+            // Centring comes from the window's own constraints, never from a remembered screen width:
+            // a stale number is what put the capsule against the right edge of the screen.
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .offset { IntOffset((manualShiftDp * density).toInt(), 0) }
             .layout { measurable, _ ->
                 val width = shapeWidth.value.roundToPx()
                 val height = shapeHeight.value.roundToPx()
