@@ -72,6 +72,14 @@ class IslandGeometryTest {
     }
 
     @Test
+    fun theRestingPillLeavesTheStatusBarItsRoom() {
+        // The bug this pins: a pill sized by its text ran under the clock and the signal icons.
+        val island = IslandGeometry.compact(hole, screenWidth, density)
+        assertTrue("pill ${island.width} must stop well short of the edges", island.width < screenWidth * 0.45f)
+        assertTrue("pill ${island.height} must be a strip, not a banner", island.height < screenWidth * 0.12f)
+    }
+
+    @Test
     fun scaleGrowsTheWholeShape() {
         val normal = IslandGeometry.compact(hole, screenWidth, density)
         val big = IslandGeometry.compact(hole, screenWidth, density, scale = 1.3f)

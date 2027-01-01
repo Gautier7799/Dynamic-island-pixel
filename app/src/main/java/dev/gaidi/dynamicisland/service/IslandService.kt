@@ -146,7 +146,7 @@ class IslandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
     private fun attachContent(compose: ComposeView) {
         compose.setContent {
             val shown = activity
-            val scale = Prefs.of(this@IslandService).settings.value.sizePercent.coerceIn(70, 130) / 100f
+            val scale = Prefs.of(this@IslandService).settings.value.sizePercent.coerceIn(70, 120) / 100f
             if (shown == null) {
                 // Nothing to show: a zero-sized window, so nothing on the screen can be touched.
                 Spacer(Modifier.size(0.dp))

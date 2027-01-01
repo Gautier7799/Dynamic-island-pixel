@@ -132,15 +132,19 @@ fun IslandOverlay(
             if (state.first) {
                 ExpandedIsland(state.second, clocks, expandedWidth, onAction)
             } else {
-                CompactIsland(state.second, clocks, compactWidth, compactHeight, onAction)
+                val holeWidth = ((hole?.width ?: 0f) / density).dp
+                CompactIsland(state.second, clocks, compactWidth, compactHeight, holeWidth, onAction)
             }
         }
     }
 }
 
 /**
- * The resting pill: indicators only, never a sentence. A title that does not fit is cut, because a
- * pill that grows with its text is not an island — it is a banner over the status bar.
+ * The resting pill: an indicator on each side of the sensor, nothing over it.
+ *
+ * That split is what makes the shape read as an island rather than a banner: the camera hole keeps
+ * the middle of the pill, the artwork or the dot sits on the left, the waveform, a duration or an
+ * app name on the right. The size comes from the geometry, never from the text.
  */
 @Composable
 private fun CompactIsland(
@@ -148,64 +152,58 @@ private fun CompactIsland(
     clocks: Clocks,
     width: androidx.compose.ui.unit.Dp,
     height: androidx.compose.ui.unit.Dp,
+    holeWidth: androidx.compose.ui.unit.Dp,
     onAction: (IslandAction) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .width(width)
             .height(height)
-            .clickable { onAction(IslandAction.ToggleExpanded) },
-        horizontalArrangement = Arrangement.Center,
+            .clickable { onAction(IslandAction.ToggleExpanded) }
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        when (activity) {
-            is MediaActivity -> {
-                Artwork(activity.artwork, size = 18.dp, corner = 7.dp)
-                Spacer(Modifier.width(6.dp))
-                Equalizer(playing = activity.isPlaying, modifier = Modifier.size(width = 14.dp, height = 12.dp))
+        val gap = if (holeWidth > 0.dp) (holeWidth - 6.dp).coerceAtLeast(6.dp) else 6.dp
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            when (activity) {
+                is MediaActivity -> Artwork(activity.artwork, size = 14.dp, corner = 6.dp)
+                is CallActivity -> Dot(if (activity.state == CallState.Incoming) IslandGreen else IslandBlue)
+                is CountdownActivity -> Dot(IslandOrange)
+                is StopwatchActivity -> Dot(IslandGreen)
+                is NotificationActivity -> Dot(IslandBlue)
             }
-
-            is CallActivity -> {
-                Dot(if (activity.state == CallState.Incoming) IslandGreen else IslandBlue)
-                Spacer(Modifier.width(6.dp))
-                Text(
+        }
+        Spacer(Modifier.width(gap))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            when (activity) {
+                is MediaActivity -> Equalizer(
+                    playing = activity.isPlaying,
+                    modifier = Modifier.size(width = 14.dp, height = 12.dp),
+                )
+                is CallActivity -> Text(
                     text = activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }
-                        ?: activity.label.take(10),
+                        ?: activity.label.take(8),
                     color = Color.White,
                     fontSize = 11.sp,
                     maxLines = 1,
                 )
-            }
-
-            is CountdownActivity -> {
-                Text(
+                is CountdownActivity -> Text(
                     text = TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0)),
                     color = IslandOrange,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-            }
-
-            is StopwatchActivity -> {
-                Dot(IslandGreen)
-                Spacer(Modifier.width(6.dp))
-                Text(
+                is StopwatchActivity -> Text(
                     text = TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0)),
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                 )
-            }
-
-            is NotificationActivity -> {
-                Dot(IslandBlue)
-                Spacer(Modifier.width(6.dp))
-                Text(
+                is NotificationActivity -> Text(
                     text = activity.appLabel,
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(62.dp),
                 )
             }
         }

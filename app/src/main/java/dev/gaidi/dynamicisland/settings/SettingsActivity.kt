@@ -125,7 +125,7 @@ class SettingsActivity : ComponentActivity() {
                 Section("Island size") {
                     Text("${settings.sizePercent}%", color = Color.White, fontSize = 13.sp)
                     Slider(
-                        value = settings.sizePercent.toFloat(),
+                        value = settings.sizePercent.coerceIn(70, 120).toFloat(),
                         onValueChange = { settings = write(prefs, settings.copy(sizePercent = it.toInt())) },
                         valueRange = 70f..120f,
                     )

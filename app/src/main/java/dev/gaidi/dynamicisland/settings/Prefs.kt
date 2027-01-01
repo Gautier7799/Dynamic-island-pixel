@@ -20,7 +20,7 @@ class Prefs(context: Context) {
         media = prefs.getBoolean(KEY_MEDIA, true),
         notification = prefs.getBoolean(KEY_NOTIFICATION, true),
         hideNotificationContent = prefs.getBoolean(KEY_PRIVATE, false),
-        sizePercent = prefs.getInt(KEY_SIZE, 100),
+        sizePercent = prefs.getInt(KEY_SIZE, 100).coerceIn(70, 120),
     )
 
     fun update(change: (IslandSettings) -> IslandSettings) {
