@@ -9,14 +9,14 @@ import kotlin.math.abs
  * The real shape of the camera hole. boundingRects on a Pixel starts at the very top of the screen
  * and covers the whole status bar strip, so the cutout's path is read first.
  */
-fun readCameraHole(windows: WindowManager): CameraHole? {
+fun readCameraHole(windows: WindowManager, density: Float): CameraHole? {
     val metrics = windows.maximumWindowMetrics
     val cutout = metrics.windowInsets.displayCutout ?: return null
     val rect = cutout.boundingRectTop
     if (rect.isEmpty) return null
     // A cutout beside the centre is not the camera of an island-shaped phone; building a pill there
     // would look like a stray black box on the edge of the screen.
-    val tolerance = CUTOUT_CENTER_TOLERANCE_DP * metrics.density
+    val tolerance = CUTOUT_CENTER_TOLERANCE_DP * density
     if (abs(rect.exactCenterX() - metrics.bounds.width() / 2f) > tolerance) return null
     val path = RectF()
     cutout.cutoutPath?.computeBounds(path, true)

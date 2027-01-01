@@ -6,21 +6,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,17 +43,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.ActivityKind
 import dev.gaidi.dynamicisland.model.CallActivity
-import dev.gaidi.dynamicisland.model.ChargingActivity
 import dev.gaidi.dynamicisland.model.CallState
+import dev.gaidi.dynamicisland.model.ChargingActivity
 import dev.gaidi.dynamicisland.model.CountdownActivity
 import dev.gaidi.dynamicisland.model.IslandActivity
 import dev.gaidi.dynamicisland.model.MediaActivity
@@ -156,30 +160,41 @@ fun IslandOverlay(
     val haptics = LocalHapticFeedback.current
     val isExpanded by rememberUpdatedState(expanded)
     val shapeSpring = spring<Dp>(dampingRatio = 0.72f, stiffness = 380f)
-    val shapeWidth by animateDpAsState(
+    val shapeWidth = animateDpAsState(
         targetValue = if (expanded) expandedWidth else if (activity == null) idleWidth else activeWidth,
         animationSpec = shapeSpring,
         label = "width",
     )
-    val shapeHeight by animateDpAsState(
+    val shapeHeight = animateDpAsState(
         targetValue = if (expanded) panelHeight else height,
         animationSpec = shapeSpring,
         label = "height",
     )
-    val radius by animateDpAsState(
+    val radius = animateDpAsState(
         if (expanded) IslandGeometry.HIG_EXPANDED_RADIUS_DP.dp else height / 2,
         label = "radius",
     )
 
-    // The window is as wide as the screen, so the shape places itself: centred on it, or shifted by
-    // the manual offset when the pill is sized by hand.
+    // The springs are read while laying out and drawing, never while composing: the island then
+    // re-lays itself out per frame instead of re-composing every panel, label and glyph with it.
+    // Same motion, a fraction of the work — the trick the reference islands use.
     val manualShiftDp = if (pill.auto) 0f else pill.xOffsetDp
-    val xShiftDp = ((screenWidthPx / density) - shapeWidth.value) / 2f + manualShiftDp
     Box(
         modifier = modifier
-            .offset(x = xShiftDp.dp)
-            .size(shapeWidth, shapeHeight)
-            .clip(RoundedCornerShape(radius))
+            .offset {
+                val width = shapeWidth.value.roundToPx()
+                IntOffset(((screenWidthPx - width) / 2f + manualShiftDp * density).toInt(), 0)
+            }
+            .layout { measurable, _ ->
+                val width = shapeWidth.value.roundToPx()
+                val height = shapeHeight.value.roundToPx()
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(width, height) { placeable.place(0, 0) }
+            }
+            .graphicsLayer {
+                shape = RoundedCornerShape(radius.value)
+                clip = true
+            }
             .background(IslandBlack)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },

@@ -288,7 +288,7 @@ class IslandAccessibilityService :
         }
         val metrics = wm.maximumWindowMetrics
         screenWidthPx = metrics.bounds.width().toFloat()
-        hole = readCameraHole(wm)
+        hole = readCameraHole(wm, resources.displayMetrics.density)
         val density = resources.displayMetrics.density
         val bounds = IslandGeometry.compact(
             hole, screenWidthPx, density,

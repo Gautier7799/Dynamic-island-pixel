@@ -304,7 +304,10 @@ class SettingsActivity : ComponentActivity() {
         val density = LocalDensity.current.density
         val bounds = remember(density) {
             val metrics = context.getSystemService(WindowManager::class.java).currentWindowMetrics
-            val hole = readCameraHole(context.getSystemService(WindowManager::class.java))
+            val hole = readCameraHole(
+                context.getSystemService(WindowManager::class.java),
+                context.resources.displayMetrics.density,
+            )
             IslandGeometry.compact(hole, metrics.bounds.width().toFloat(), density, auto = true)
         }
         Text(
