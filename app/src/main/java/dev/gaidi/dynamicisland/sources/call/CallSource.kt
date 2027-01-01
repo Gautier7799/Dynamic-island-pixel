@@ -8,6 +8,7 @@ import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import android.util.Log
 import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.CallState
@@ -79,17 +80,24 @@ class CallSource(private val context: Context) {
         )
     }
 
-    fun answer(): Boolean = runCatching {
-        if (!granted(Manifest.permission.ANSWER_PHONE_CALLS)) return false
-        context.getSystemService(TelecomManager::class.java).acceptRingingCall()
-        true
-    }.getOrDefault(false)
+    fun answer(): Boolean {
+        // Checked in this method on purpose: the lint rule cannot see a check made elsewhere.
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS)
+        if (allowed != PackageManager.PERMISSION_GRANTED) return false
+        return runCatching {
+            context.getSystemService(TelecomManager::class.java).acceptRingingCall()
+            true
+        }.getOrDefault(false)
+    }
 
-    fun end(): Boolean = runCatching {
-        if (!granted(Manifest.permission.ANSWER_PHONE_CALLS)) return false
-        context.getSystemService(TelecomManager::class.java).endCall()
-        true
-    }.getOrDefault(false)
+    fun end(): Boolean {
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS)
+        if (allowed != PackageManager.PERMISSION_GRANTED) return false
+        return runCatching {
+            context.getSystemService(TelecomManager::class.java).endCall()
+            true
+        }.getOrDefault(false)
+    }
 
     private fun granted(permission: String): Boolean =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
