@@ -300,17 +300,29 @@ class IslandAccessibilityService :
     private fun applySize(): Boolean {
         if (window == null) return false
         val wrapping = WindowManager.LayoutParams.WRAP_CONTENT
+        if (main == null) {
+            // With nothing to show the window holds no space at all: no black box, and no invisible
+            // area at the top of the screen swallowing the user's taps.
+            val changed = params.width != 0 || params.height != 0
+            params.width = 0
+            params.height = 0
+            return changed
+        }
         if (!expanded) {
-            val alreadyWrapping = params.width == wrapping && params.height == wrapping
-            sizeJob?.cancel()
-            if (!alreadyWrapping) {
-                sizeJob = scope.launch {
-                    delay(SHRINK_MS)
-                    params.width = wrapping
-                    params.height = wrapping
-                    val view = window
-                    if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
-                }
+            // Growing back is immediate — a window of no size that waited half a second would make a
+            // new activity appear late. Shrinking waits, so the closing shape is not cut off.
+            if (params.width == 0 || params.height == 0) {
+                params.width = wrapping
+                params.height = wrapping
+                return true
+            }
+            if (params.width == wrapping && params.height == wrapping) return false
+            sizeJob = scope.launch {
+                delay(SHRINK_MS)
+                params.width = wrapping
+                params.height = wrapping
+                val view = window
+                if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
             }
             return false
         }

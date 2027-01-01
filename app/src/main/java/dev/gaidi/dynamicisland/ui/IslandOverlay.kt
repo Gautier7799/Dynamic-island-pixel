@@ -118,6 +118,9 @@ fun IslandOverlay(
     // The service hides the window when the phone turns; this makes sure nothing is drawn either,
     // because the window's own report can lag a rotation by a frame or two.
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) return
+    // Nothing is live, so nothing is drawn. An idle black pill is what stayed on the screen after a
+    // notification was dismissed, and the phone's own camera hole already looks like an island.
+    if (activity == null) return
 
     val density = LocalDensity.current.density
     val compact = IslandGeometry.compact(
