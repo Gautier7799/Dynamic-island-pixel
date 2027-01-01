@@ -12,7 +12,6 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.BatteryManager
 import android.os.Build
-import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -280,7 +279,14 @@ class IslandAccessibilityService :
             when (activity) {
                 is MediaActivity -> packageManager.getLaunchIntentForPackage(activity.packageName)
                     ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                is CallActivity -> getSystemService(TelecomManager::class.java).showInCallScreen(false)
+                is CallActivity -> {
+                    // showInCallScreen() is reserved for the system, so the dialer is asked for its
+                    // own screen instead: the user lands in the phone app, as the island does on iOS.
+                    val dial = Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_APP_DIAL)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(dial)
+                }
                 is NotificationActivity -> {
                     IslandNotificationListener.intents[activity.current?.key]?.let { pending ->
                         if (Build.VERSION.SDK_INT >= 34) {
