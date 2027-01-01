@@ -48,26 +48,30 @@ import dev.gaidi.dynamicisland.util.TimeFormat
 
 /** Album art, app icons and the fallback square the island draws when a picture is missing. */
 @Composable
-internal fun Artwork(artwork: Any?, size: Dp, corner: Dp) {
+internal fun Artwork(artwork: Any?, size: Dp, corner: Dp, onClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(corner)
     val bitmap = artwork as? Bitmap
+    val modifier = Modifier.size(size).clip(shape).then(
+        if (onClick == null) Modifier else Modifier.clickable { onClick() },
+    )
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(shape),
+            modifier = modifier,
         )
     } else {
-        Box(Modifier.size(size).clip(shape).background(Color(0xFF2C2C2E)))
+        Box(modifier.background(Color(0xFF2C2C2E)))
     }
 }
 
-/** Three bars: moving while the track plays, still when it is paused. */
-@Composable
+/** The song's own colour, or white when the cover has no hue worth wearing. */
 internal fun accentOf(media: MediaActivity): Color =
     if (media.accent == MediaActivity.NONE) Color.White else Color(media.accent)
 
+/** Three bars: moving while the track plays, still when it is paused. */
+@Composable
 internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier, color: Color = Color.White) {
     val moving by rememberInfiniteTransition(label = "bars").animateFloat(
         initialValue = 0f,
@@ -75,7 +79,7 @@ internal fun Equalizer(playing: Boolean, modifier: Modifier = Modifier, color: C
         animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
         label = "phase",
     )
-    Canvas(modifier) { equalizer(Color.White, if (playing) moving else 0.2f) }
+    Canvas(modifier) { equalizer(color, if (playing) moving else 0.2f) }
 }
 
 /** The small arc the resting pill shows for a running countdown. */
@@ -130,8 +134,10 @@ internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (Islan
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Artwork(media.artwork, size = 44.dp, corner = 10.dp)
-            Column(Modifier.weight(1f)) {
+            // Tapping the cover or the title opens the app that is playing, as it does on iOS; the
+            // transport buttons beside them stay in the island.
+            Artwork(media.artwork, size = 44.dp, corner = 10.dp, onClick = { onAction(IslandAction.Open) })
+            Column(Modifier.weight(1f).clickable { onAction(IslandAction.Open) }) {
                 Text(
                     text = media.title,
                     color = Color.White,
@@ -378,3 +384,12 @@ fun WeatherPanel(activity: WeatherActivity) {
         Text(text = activity.glyph, fontSize = 40.sp, color = WeatherBlue)
     }
 }
+
+/** One or two letters for a caller's avatar. */
+private fun initials(label: String): String = label
+    .trim()
+    .split(' ', '.', '-')
+    .filter { it.isNotBlank() }
+    .take(2)
+    .joinToString("") { it.take(1).uppercase() }
+    .ifBlank { "?" }
