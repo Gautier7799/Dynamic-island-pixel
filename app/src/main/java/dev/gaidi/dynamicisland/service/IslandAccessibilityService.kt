@@ -282,8 +282,7 @@ class IslandAccessibilityService :
                 is CallActivity -> {
                     // showInCallScreen() is reserved for the system, so the dialer is asked for its
                     // own screen instead: the user lands in the phone app, as the island does on iOS.
-                    val dial = Intent(Intent.ACTION_MAIN)
-                        .addCategory(Intent.CATEGORY_APP_DIAL)
+                    val dial = Intent(Intent.ACTION_DIAL)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     startActivity(dial)
                 }

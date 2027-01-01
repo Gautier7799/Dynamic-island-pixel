@@ -181,6 +181,21 @@ class SettingsActivity : ComponentActivity() {
                         )
                         Button(
                             onClick = {
+                                val preset = applePreset()
+                                settings = write(
+                                    prefs,
+                                    settings.copy(
+                                        pillWidthDp = preset.first,
+                                        pillHeightDp = preset.second,
+                                        topGapDp = 0,
+                                        xOffsetDp = 0,
+                                    ),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Apple's published sizes") }
+                        Button(
+                            onClick = {
                                 settings = write(
                                     prefs,
                                     settings.copy(pillWidthDp = 96, pillHeightDp = 38, topGapDp = 4, xOffsetDp = 0),
@@ -260,6 +275,20 @@ class SettingsActivity : ComponentActivity() {
             Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             content()
         }
+    }
+
+    /** Apple's compact island, measured against this phone's hole: hole + 2 x 52.33 dp, 36.67 dp tall. */
+    private fun applePreset(): Pair<Int, Int> {
+        val metrics = getSystemService(WindowManager::class.java).currentWindowMetrics
+        val hole = metrics.windowInsets.displayCutout?.boundingRects?.firstOrNull()?.let {
+            CameraHole(it.left.toFloat(), it.top.toFloat(), it.width().toFloat(), it.height().toFloat())
+        }
+        val width = IslandGeometry.iosCompactWidthDp(hole, resources.displayMetrics.density)
+            .roundToInt()
+            .coerceIn(IslandGeometry.MIN_WIDTH_DP.toInt(), IslandGeometry.MAX_WIDTH_DP.toInt())
+        val height = IslandGeometry.HIG_COMPACT_HEIGHT_DP.roundToInt()
+            .coerceIn(IslandGeometry.MIN_HEIGHT_DP.toInt(), IslandGeometry.MAX_HEIGHT_DP.toInt())
+        return width to height
     }
 
     /** What the automatic capsule works out to on this phone, so the number is not a mystery. */

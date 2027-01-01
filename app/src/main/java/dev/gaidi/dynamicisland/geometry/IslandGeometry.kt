@@ -48,7 +48,25 @@ object IslandGeometry {
     const val AUTO_TOP_AIR_DP = 3f
     const val AUTO_MIN_HEIGHT_DP = 30f
 
-    const val EXPANDED_MAX_WIDTH_DP = 380f
+    /**
+     * The sizes Apple publishes for Live Activities on a 393 x 852 pt screen: 52.33 pt of compact
+     * content on each side of the sensor, 36.67 pt tall; minimal 36.67-45 pt wide; expanded 371 pt
+     * wide, between 84 and 160 pt tall. Points on an iPhone are taken as dp here, and the sensor is
+     * this phone's own, so the width is the hole plus twice the published side.
+     */
+    const val HIG_SIDE_DP = 52.33f
+    const val HIG_COMPACT_HEIGHT_DP = 36.67f
+    const val HIG_MINIMAL_WIDTH_DP = 36.67f
+    const val HIG_MINIMAL_MAX_WIDTH_DP = 45f
+    const val HIG_EXPANDED_MIN_HEIGHT_DP = 84f
+    const val HIG_EXPANDED_MAX_HEIGHT_DP = 160f
+
+    /** Apple's expanded width, which is also the widest the panel is ever drawn. */
+    const val EXPANDED_MAX_WIDTH_DP = 371f
+
+    /** Apple's compact island translated to this phone: the hole plus the published side twice. */
+    fun iosCompactWidthDp(hole: CameraHole?, density: Float): Float =
+        if (hole == null) COMPACT_MIN_WIDTH_DP + 2 * HIG_SIDE_DP else hole.width / density + 2 * HIG_SIDE_DP
     const val SCREEN_MARGIN_DP = 8f
 
     /** The size the settings screen offers, so the sliders and the drawing agree on the limits. */
