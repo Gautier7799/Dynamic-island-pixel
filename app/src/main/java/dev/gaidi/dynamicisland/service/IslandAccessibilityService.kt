@@ -220,7 +220,9 @@ class IslandAccessibilityService :
     @SuppressLint("ClickableViewAccessibility")
     private fun attachWindow() {
         params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            // Full width, the way the reference island works: the shape grows inside the window
+            // instead of the window chasing the shape, so a panel can never be cut at an edge.
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -230,7 +232,7 @@ class IslandAccessibilityService :
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.TOP or Gravity.LEFT
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
         }
@@ -296,13 +298,14 @@ class IslandAccessibilityService :
             xOffsetDp = settings.xOffsetDp.toFloat(),
             auto = settings.autoSize,
         )
-        // Nothing hangs beside the pill any more — a second activity sits inside it — so the window
-        // stays centred on the camera hole.
-        val shift = if (settings.autoSize) 0f else settings.xOffsetDp * density
-        val wantedX = shift.toInt()
+        // The window is as wide as the screen, so only its top edge is placed; the shape centres
+        // itself, and a manual x offset is applied inside Compose.
+        val wantedX = 0
         val wantedY = bounds.top.toInt()
-        // The phone's own report, not the service's configuration: in landscape the island is hidden.
-        val portrait = metrics.bounds.height() >= metrics.bounds.width()
+        // The phone's own report, not the service's configuration. Aspect ratio, not orientation:
+        // a foldable half-open is still portrait, and a phone in landscape is wider than 1.2:1.
+        val boundsPx = metrics.bounds
+        val portrait = boundsPx.height() >= boundsPx.width() / LANDSCAPE_ASPECT
         // Hidden on the lock screen so that notification text is never shown there.
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val show = Prefs.of(this).enabled && portrait && !locked
@@ -329,23 +332,22 @@ class IslandAccessibilityService :
      */
     private fun applySize(): Boolean {
         if (window == null) return false
+        // Width belongs to the screen now; only the height follows the state.
         val wrapping = WindowManager.LayoutParams.WRAP_CONTENT
         if (main == null) {
             // Nothing is drawn when nothing is live, so the window only has to be small and quiet.
             // It is never given a size of zero: a zero-sized window stops producing frames, which is
             // what froze the island the moment a banner expired.
-            val changed = params.width != wrapping || params.height != wrapping
-            params.width = wrapping
+            val changed = params.height != wrapping
             params.height = wrapping
             return changed
         }
         if (!expanded) {
             // Growing back is immediate — an expanded window that waited half a second would make the
             // next activity appear late. Shrinking waits, so the closing shape is not cut off.
-            if (params.width == wrapping && params.height == wrapping) return false
+            if (params.height == wrapping) return false
             sizeJob = scope.launch {
-                delay(if (params.width > 0) SHRINK_MS else 0L)
-                params.width = wrapping
+                delay(SHRINK_MS)
                 params.height = wrapping
                 val view = window
                 if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
@@ -354,18 +356,8 @@ class IslandAccessibilityService :
         }
         sizeJob?.cancel()
         val density = resources.displayMetrics.density
-        val wide = IslandGeometry.expanded(
-            hole, screenWidthPx, density, 0f,
-            settings.pillWidthDp.toFloat(),
-            settings.pillHeightDp.toFloat(),
-            settings.topGapDp.toFloat(),
-            settings.xOffsetDp.toFloat(),
-            settings.autoSize,
-        )
-        val width = wide.width.toInt()
         val height = (IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density).toInt()
-        val changed = params.width != width || params.height != height
-        params.width = width
+        val changed = params.height != height
         params.height = height
         return changed
     }
@@ -465,6 +457,8 @@ class IslandAccessibilityService :
         private const val SHRINK_MS = 520L
         private const val CHARGE_POLL_MS = 5_000L
         private const val CHARGE_LIMIT_MS = 30 * 60_000L
+        /** A phone is in landscape once it is wider than this multiple of its height. */
+        private const val LANDSCAPE_ASPECT = 1.2f
         private const val TAG = "IslandService"
     private const val BANNER_MS = 4500L
 

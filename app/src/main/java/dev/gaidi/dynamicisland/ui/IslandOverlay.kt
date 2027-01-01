@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -170,8 +171,13 @@ fun IslandOverlay(
         label = "radius",
     )
 
+    // The window is as wide as the screen, so the shape places itself: centred on it, or shifted by
+    // the manual offset when the pill is sized by hand.
+    val manualShiftDp = if (pill.auto) 0f else pill.xOffsetDp
+    val xShiftDp = ((screenWidthPx / density) - shapeWidth.value) / 2f + manualShiftDp
     Box(
         modifier = modifier
+            .offset(x = xShiftDp.dp)
             .size(shapeWidth, shapeHeight)
             .clip(RoundedCornerShape(radius))
             .background(IslandBlack)
