@@ -39,6 +39,10 @@ object Control {
                 IslandAction.CallEnd -> calls?.end() ?: false
                 IslandAction.Dismiss -> dismiss(activity)
                 IslandAction.TimerCancel -> cancel(activity)
+                IslandAction.TimerToggle -> activity?.let {
+                    LiveActivityEngine.togglePause(it.id.removePrefix(LiveActivityEngine.ID_PREFIX))
+                    true
+                } ?: false
                 IslandAction.ToggleExpanded, IslandAction.Open, IslandAction.OpenSecond, IslandAction.OpenShade -> true
             }
         }.onFailure { Log.i(TAG, "action $action failed: ${it.message}") }.getOrDefault(false)

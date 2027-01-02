@@ -94,6 +94,12 @@ class IslandResolverTest {
     }
 
     @Test
+    fun aPausedCountdownAloneStaysToBeResumed() {
+        val paused = timer.copy(paused = true)
+        assertEquals(paused, IslandResolver.resolve(listOf(paused), on))
+    }
+
+    @Test
     fun theWeatherIsTheLastThingToTakeTheIsland() {
         val shown = on.copy(weather = true)
         val everything = listOf(weather, notification, media, timer, call)

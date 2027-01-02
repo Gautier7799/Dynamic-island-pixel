@@ -134,6 +134,10 @@ class MediaSource(private val context: Context) {
         else controller?.transportControls?.play()
     }
 
+    fun seekTo(positionMs: Long) {
+        controller?.transportControls?.seekTo(positionMs)
+    }
+
     fun next() {
         controller?.transportControls?.skipToNext()
     }

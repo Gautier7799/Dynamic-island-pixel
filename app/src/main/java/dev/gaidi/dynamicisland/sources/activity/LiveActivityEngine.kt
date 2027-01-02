@@ -121,6 +121,7 @@ object LiveActivityEngine {
                     endsAtElapsedMs = c.endsAt,
                     startedAtElapsedMs = c.startedAt,
                     paused = c.paused,
+                    heldMs = c.remainingWhenPaused,
                 ),
             )
         }
@@ -129,7 +130,9 @@ object LiveActivityEngine {
                 StopwatchActivity(
                     id = "$ID_PREFIX$id",
                     label = s.label,
-                    startedAtElapsedMs = if (s.paused) now - s.held else s.startedAt,
+                    startedAtElapsedMs = s.startedAt,
+                    paused = s.paused,
+                    heldMs = s.held,
                 ),
             )
         }
@@ -137,8 +140,8 @@ object LiveActivityEngine {
 
     /** Every activity the engine is running, for the settings screen and for tests. */
     fun snapshot(): List<IslandActivity> = countdowns.map { (id, c) ->
-        CountdownActivity("$ID_PREFIX$id", c.label, c.endsAt, c.startedAt, c.paused)
+        CountdownActivity("$ID_PREFIX$id", c.label, c.endsAt, c.startedAt, c.paused, c.remainingWhenPaused)
     } + stopwatches.map { (id, s) ->
-        StopwatchActivity("$ID_PREFIX$id", s.label, s.startedAt)
+        StopwatchActivity("$ID_PREFIX$id", s.label, s.startedAt, s.paused, s.held)
     }
 }

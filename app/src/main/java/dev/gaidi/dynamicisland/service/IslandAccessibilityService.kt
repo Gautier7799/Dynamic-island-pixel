@@ -94,10 +94,13 @@ class IslandAccessibilityService :
     private var chargingJob: Job? = null
     private var placing = false
     private var lastBanner: Any? = null
+    private var focusId by mutableStateOf<String?>(null)
 
     private val main: IslandActivity?
         get() {
-            val first = running.firstOrNull()
+            // A clock opened from its bubble stays the one shown while its panel is open.
+            val focused = if (userExpanded) running.firstOrNull { it.id == focusId } else null
+            val first = focused ?: running.firstOrNull()
             val ringing = first is CallActivity && first.state == CallState.Incoming
             return if (ringing) first else banner ?: first
         }
@@ -156,7 +159,7 @@ class IslandAccessibilityService :
                     if (next.weather) weather.start() else weather.stop()
                     val visible = activities.values
                         .filter { next.enabled(it.kind) && IslandResolver.worthShowing(it) }
-                        .sortedBy { it.kind.ordinal }
+                        .sortedBy { IslandResolver.rank(it) }
                     if (visible.firstOrNull { it !is NotificationActivity }?.id != running.firstOrNull()?.id) {
                         userExpanded = false
                     }
@@ -195,18 +198,10 @@ class IslandAccessibilityService :
         val level = getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         IslandStateBus.publish(ChargingActivity(level = level))
-        // The bolt follows the cable itself, a few times a minute, instead of trusting one broadcast:
-        // a shared banner timer used to be cancelled by the next notification and left the bolt up.
+        // Shown for a moment and gone, as on iOS. Its own job, so a banner cannot cancel it.
         chargingJob?.cancel()
         chargingJob = scope.launch {
-            val deadline = System.currentTimeMillis() + CHARGE_LIMIT_MS
-            while (System.currentTimeMillis() < deadline) {
-                delay(CHARGE_POLL_MS)
-                if (!chargingNow()) {
-                    IslandStateBus.withdraw(ChargingActivity.ID)
-                    return@launch
-                }
-            }
+            delay(CHARGE_SHOW_MS)
             IslandStateBus.withdraw(ChargingActivity.ID)
         }
     }
@@ -269,6 +264,7 @@ class IslandAccessibilityService :
                     xOffsetDp = settings.xOffsetDp.toFloat(),
                 ),
                 onAction = ::onAction,
+                onSeek = { runCatching { media.seekTo(it) } },
             )
         }
         window = view
@@ -380,11 +376,15 @@ class IslandAccessibilityService :
     private fun onAction(action: IslandAction) {
         when (action) {
             IslandAction.ToggleExpanded -> {
+                if (expanded) focusId = null
                 userExpanded = !expanded
                 banner?.let { IslandStateBus.withdraw(it.id) }
             }
             IslandAction.Open -> open(main)
-            IslandAction.OpenSecond -> open(running.firstOrNull { it.id != main?.id })
+            IslandAction.OpenSecond -> running.firstOrNull { it.id != main?.id }.let {
+                focusId = it?.id
+                open(it)
+            }
             // The window covers the status bar beside the capsule, so the pull is passed on.
             IslandAction.OpenShade -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             else -> Control.perform(action, main) { userExpanded = false }
@@ -474,8 +474,7 @@ class IslandAccessibilityService :
 
     companion object {
         private const val SHRINK_MS = 450L
-        private const val CHARGE_POLL_MS = 5_000L
-        private const val CHARGE_LIMIT_MS = 30 * 60_000L
+        private const val CHARGE_SHOW_MS = 4_000L
         /** A phone is in landscape once it is wider than this multiple of its height. */
         private const val LANDSCAPE_ASPECT = 1.2f
         private const val TAG = "IslandService"

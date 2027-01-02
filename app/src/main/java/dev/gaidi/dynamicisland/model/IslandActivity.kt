@@ -37,16 +37,25 @@ data class CountdownActivity(
     val endsAtElapsedMs: Long,
     val startedAtElapsedMs: Long,
     val paused: Boolean = false,
+    /** What was left when it was paused. */
+    val heldMs: Long = 0,
 ) : IslandActivity {
     override val kind: ActivityKind get() = ActivityKind.Timer
+
+    fun leftAt(nowElapsedMs: Long): Long = if (paused) heldMs else (endsAtElapsedMs - nowElapsedMs).coerceAtLeast(0)
 }
 
 data class StopwatchActivity(
     override val id: String,
     val label: String,
     val startedAtElapsedMs: Long,
+    val paused: Boolean = false,
+    /** What had passed when it was paused. */
+    val heldMs: Long = 0,
 ) : IslandActivity {
     override val kind: ActivityKind get() = ActivityKind.Timer
+
+    fun spentAt(nowElapsedMs: Long): Long = if (paused) heldMs else (nowElapsedMs - startedAtElapsedMs).coerceAtLeast(0)
 }
 
 data class MediaActivity(
@@ -204,9 +213,16 @@ object IslandResolver {
         for (activity in activities) {
             if (!settings.enabled(activity.kind)) continue
             if (!worthShowing(activity)) continue
-            if (best == null || activity.kind.ordinal < best.kind.ordinal) best = activity
+            if (best == null || rank(activity) < rank(best)) best = activity
         }
         return best
+    }
+
+    /** Priority, lowest first. A paused clock stays on the island but gives way to music. */
+    fun rank(activity: IslandActivity): Float {
+        val paused = (activity is CountdownActivity && activity.paused) ||
+            (activity is StopwatchActivity && activity.paused)
+        return if (paused) ActivityKind.Media.ordinal + 0.5f else activity.kind.ordinal.toFloat()
     }
 
     /**
@@ -217,7 +233,6 @@ object IslandResolver {
     fun worthShowing(activity: IslandActivity): Boolean = when (activity) {
         is MediaActivity -> activity.title.isNotBlank()
         is NotificationActivity -> activity.items.isNotEmpty()
-        is CountdownActivity -> !activity.paused
         else -> true
     }
 }

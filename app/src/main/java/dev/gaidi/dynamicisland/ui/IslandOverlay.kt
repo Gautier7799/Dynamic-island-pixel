@@ -89,6 +89,7 @@ enum class IslandAction {
     CallEnd,
     Dismiss,
     TimerCancel,
+    TimerToggle,
 }
 
 internal val IslandBlack = Color(0xFF000000)
@@ -126,6 +127,7 @@ fun IslandOverlay(
     pill: PillSpec,
     onAction: (IslandAction) -> Unit,
     modifier: Modifier = Modifier,
+    onSeek: (Long) -> Unit = {},
 ) {
     // The service hides the window when the phone turns; this makes sure nothing is drawn either,
     // because the window's own report can lag a rotation by a frame or two.
@@ -266,7 +268,7 @@ fun IslandOverlay(
         ) { (open, shown) ->
             when {
                 shown == null -> Unit
-                open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction)
+                open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction, onSeek)
                 else -> CompactIsland(shown, clocks)
             }
         }
@@ -298,7 +300,11 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
         is MediaActivity -> Artwork(activity.artwork, size = 22.dp, corner = 7.dp)
         is CallActivity -> PhoneGlyph(Modifier.size(16.dp), color = IslandGreen)
         is CountdownActivity -> MiniRing(
-            progress = TimeFormat.progress(clocks.elapsed, activity.startedAtElapsedMs, activity.endsAtElapsedMs),
+            progress = TimeFormat.progress(
+                activity.endsAtElapsedMs - activity.leftAt(clocks.elapsed),
+                activity.startedAtElapsedMs,
+                activity.endsAtElapsedMs,
+            ),
             color = IslandOrange,
             modifier = Modifier.size(18.dp),
         )
@@ -322,8 +328,8 @@ private fun CompactIsland(activity: IslandActivity, clocks: Clocks) {
         Leading(activity, clocks)
         val reading = when (activity) {
             is CallActivity -> activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }.orEmpty()
-            is CountdownActivity -> TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0))
-            is StopwatchActivity -> TimeFormat.duration((clocks.elapsed - activity.startedAtElapsedMs).coerceAtLeast(0))
+            is CountdownActivity -> TimeFormat.countdown(activity.leftAt(clocks.elapsed))
+            is StopwatchActivity -> TimeFormat.duration(activity.spentAt(clocks.elapsed))
             is WeatherActivity -> "${activity.temperatureC}°"
             is ChargingActivity -> "${activity.level}%"
             else -> null
@@ -357,6 +363,7 @@ private fun ExpandedIsland(
     width: Dp,
     cameraRoom: Dp,
     onAction: (IslandAction) -> Unit,
+    onSeek: (Long) -> Unit,
 ) {
     // Apple's own inset is 20 pt, and the camera keeps its room at the top. The panel fills the shape
     // it was given, so nothing is left hanging in an empty black band — the layout Apple ships has no
@@ -374,7 +381,7 @@ private fun ExpandedIsland(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         when (activity) {
-            is MediaActivity -> MediaPanel(activity, clocks.elapsed, onAction)
+            is MediaActivity -> MediaPanel(activity, clocks.elapsed, onAction, onSeek)
             is CallActivity -> CallPanel(activity, clocks.wall, onAction)
             is CountdownActivity -> TimerPanel(activity, clocks.elapsed, onAction)
             is StopwatchActivity -> StopwatchPanel(activity, clocks.elapsed, onAction)

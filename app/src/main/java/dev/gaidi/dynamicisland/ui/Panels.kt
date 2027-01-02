@@ -1,6 +1,14 @@
 package dev.gaidi.dynamicisland.ui
 
 import android.graphics.Bitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -46,6 +54,7 @@ import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.model.WeatherActivity
 import dev.gaidi.dynamicisland.model.StopwatchActivity
 import dev.gaidi.dynamicisland.util.TimeFormat
+import kotlinx.coroutines.delay
 
 /** Album art, app icons and the fallback square the island draws when a picture is missing. */
 @Composable
@@ -124,7 +133,12 @@ internal fun IslandButton(
 }
 
 @Composable
-internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
+internal fun MediaPanel(
+    media: MediaActivity,
+    nowElapsed: Long,
+    onAction: (IslandAction) -> Unit,
+    onSeek: (Long) -> Unit,
+) {
     // Two bands, the way Apple arranges a media live activity: the artwork, the title and the
     // transport at the top, the scrubber on its own at the bottom.
     Column(
@@ -177,32 +191,74 @@ internal fun MediaPanel(media: MediaActivity, nowElapsed: Long, onAction: (Islan
                 }
             }
         }
-        if (media.durationMs > 0) {
-            Column {
+        if (media.durationMs > 0) Scrubber(media, nowElapsed, onSeek)
+    }
+}
+
+/** The track's progress, which a tap or a sideways drag moves. */
+@Composable
+private fun Scrubber(media: MediaActivity, nowElapsed: Long, onSeek: (Long) -> Unit) {
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    val duration by rememberUpdatedState(media.durationMs)
+    val seek by rememberUpdatedState(onSeek)
+    // The chosen point is held briefly, until the player reports where it went.
+    LaunchedEffect(scrub, dragging) {
+        if (!dragging && scrub != null) {
+            delay(1000)
+            scrub = null
+        }
+    }
+    val position = scrub?.let { (it * media.durationMs).toLong() } ?: media.positionAt(nowElapsed)
+    Column {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(16.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val at = (offset.x / size.width).coerceIn(0f, 1f)
+                        scrub = at
+                        seek((at * duration).toLong())
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            dragging = true
+                            scrub = (it.x / size.width).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            dragging = false
+                            scrub?.let { at -> seek((at * duration).toLong()) }
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            scrub = null
+                        },
+                        onHorizontalDrag = { change, _ -> scrub = (change.position.x / size.width).coerceIn(0f, 1f) },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (dragging) 7.dp else 3.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF2C2C2E)),
+            ) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF2C2C2E)),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(media.progressAt(nowElapsed).coerceIn(0.001f, 1f))
-                            .height(3.dp)
-                            .background(accentOf(media)),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(TimeFormat.duration(media.positionAt(nowElapsed)), color = IslandDim, fontSize = 10.sp)
-                    Text(
-                        "-" + TimeFormat.duration(media.durationMs - media.positionAt(nowElapsed)),
-                        color = IslandDim,
-                        fontSize = 10.sp,
-                    )
-                }
+                        .fillMaxWidth((position.toFloat() / media.durationMs).coerceIn(0.001f, 1f))
+                        .fillMaxHeight()
+                        .background(accentOf(media)),
+                )
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(TimeFormat.duration(position), color = IslandDim, fontSize = 10.sp)
+            Text("-" + TimeFormat.duration(media.durationMs - position), color = IslandDim, fontSize = 10.sp)
         }
     }
 }
@@ -268,8 +324,8 @@ internal fun CallPanel(call: CallActivity, nowWall: Long, onAction: (IslandActio
 
 @Composable
 internal fun TimerPanel(timer: CountdownActivity, nowElapsed: Long, onAction: (IslandAction) -> Unit) {
-    val left = (timer.endsAtElapsedMs - nowElapsed).coerceAtLeast(0)
-    val progress = TimeFormat.progress(nowElapsed, timer.startedAtElapsedMs, timer.endsAtElapsedMs)
+    val left = timer.leftAt(nowElapsed)
+    val progress = TimeFormat.progress(timer.endsAtElapsedMs - left, timer.startedAtElapsedMs, timer.endsAtElapsedMs)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(40.dp)) {
@@ -294,6 +350,9 @@ internal fun TimerPanel(timer: CountdownActivity, nowElapsed: Long, onAction: (I
             Text(timer.label.ifBlank { "Timer" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(TimeFormat.countdown(left), color = IslandOrange, fontSize = 13.sp)
         }
+        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerToggle) }) {
+            if (timer.paused) PlayGlyph(Modifier.size(11.dp)) else PauseGlyph(Modifier.size(11.dp))
+        }
         IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerCancel) }) {
             CloseGlyph(Modifier.size(13.dp))
         }
@@ -306,7 +365,10 @@ internal fun StopwatchPanel(watch: StopwatchActivity, nowElapsed: Long, onAction
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(IslandGreen))
         Column(Modifier.weight(1f)) {
             Text(watch.label.ifBlank { "Stopwatch" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(TimeFormat.duration((nowElapsed - watch.startedAtElapsedMs).coerceAtLeast(0)), color = IslandDim, fontSize = 13.sp)
+            Text(TimeFormat.duration(watch.spentAt(nowElapsed)), color = IslandDim, fontSize = 13.sp)
+        }
+        IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerToggle) }) {
+            if (watch.paused) PlayGlyph(Modifier.size(11.dp)) else PauseGlyph(Modifier.size(11.dp))
         }
         IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerCancel) }) {
             CloseGlyph(Modifier.size(13.dp))
