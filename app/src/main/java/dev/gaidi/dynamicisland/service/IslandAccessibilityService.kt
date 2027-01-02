@@ -374,9 +374,10 @@ class IslandAccessibilityService :
     }
 
     private fun onAction(action: IslandAction) {
+        // A clock picked from the bubble is forgotten once its panel has closed.
+        if (!userExpanded) focusId = null
         when (action) {
             IslandAction.ToggleExpanded -> {
-                if (expanded) focusId = null
                 userExpanded = !expanded
                 banner?.let { IslandStateBus.withdraw(it.id) }
             }
