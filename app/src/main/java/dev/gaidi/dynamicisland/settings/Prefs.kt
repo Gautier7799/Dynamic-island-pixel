@@ -26,6 +26,10 @@ class Prefs(context: Context) {
         pillHeightDp = prefs.getInt(KEY_HEIGHT, 38).coerceIn(28, 64),
         topGapDp = prefs.getInt(KEY_TOP_GAP, 4).coerceIn(0, 48),
         xOffsetDp = prefs.getInt(KEY_X_OFFSET, 0).coerceIn(-60, 60),
+        motionSpeed = prefs.getInt(KEY_SPEED, 1).coerceIn(0, 2),
+        bounce = prefs.getInt(KEY_BOUNCE, 1).coerceIn(0, 2),
+        bannerSeconds = prefs.getInt(KEY_BANNER, 5).coerceIn(3, 10),
+        mutedApps = prefs.getStringSet(KEY_MUTED, emptySet())?.toSet() ?: emptySet(),
     )
 
     fun update(change: (IslandSettings) -> IslandSettings) {
@@ -42,6 +46,10 @@ class Prefs(context: Context) {
             .putInt(KEY_HEIGHT, next.pillHeightDp)
             .putInt(KEY_TOP_GAP, next.topGapDp)
             .putInt(KEY_X_OFFSET, next.xOffsetDp)
+            .putInt(KEY_SPEED, next.motionSpeed)
+            .putInt(KEY_BOUNCE, next.bounce)
+            .putInt(KEY_BANNER, next.bannerSeconds)
+            .putStringSet(KEY_MUTED, next.mutedApps)
             .apply()
         _settings.value = next
     }
@@ -63,6 +71,10 @@ class Prefs(context: Context) {
         private const val KEY_HEIGHT = "pill-height"
         private const val KEY_TOP_GAP = "pill-top-gap"
         private const val KEY_X_OFFSET = "pill-x-offset"
+        private const val KEY_SPEED = "motion-speed"
+        private const val KEY_BOUNCE = "motion-bounce"
+        private const val KEY_BANNER = "banner-seconds"
+        private const val KEY_MUTED = "muted-apps"
         private const val KEY_ENABLED = "enabled"
 
         @Volatile

@@ -21,6 +21,10 @@ object LiveActivityEngine {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
 
+    /** Words for the finished-timer banner, handed over by the service in the phone's language. */
+    var doneText = "Time is up"
+    var timerName = "Timer"
+
     private data class Countdown(
         val label: String,
         val totalMs: Long,
@@ -108,9 +112,9 @@ object LiveActivityEngine {
         for (id in finished.toList()) {
             val label = countdowns.remove(id)?.label ?: continue
             IslandStateBus.withdraw("$ID_PREFIX$id")
-            val item = NotificationItem("done:$id", label, "Time is up", System.currentTimeMillis())
+            val item = NotificationItem("done:$id", label.ifBlank { timerName }, doneText, System.currentTimeMillis())
             IslandStateBus.publish(
-                NotificationActivity(id = "notify:done", packageName = "timer", appLabel = "Timer", items = listOf(item)),
+                NotificationActivity(id = "notify:done", packageName = "timer", appLabel = timerName, items = listOf(item)),
             )
         }
         for ((id, c) in countdowns) {

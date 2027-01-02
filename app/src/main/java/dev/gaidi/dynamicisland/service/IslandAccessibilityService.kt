@@ -34,6 +34,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.gaidi.dynamicisland.R
 import dev.gaidi.dynamicisland.geometry.CameraHole
 import dev.gaidi.dynamicisland.geometry.IslandGeometry
 import dev.gaidi.dynamicisland.model.ActivityKind
@@ -150,6 +151,8 @@ class IslandAccessibilityService :
         Control.attach(media, calls)
         media.start()
         calls.start()
+        LiveActivityEngine.doneText = getString(R.string.time_is_up)
+        LiveActivityEngine.timerName = getString(R.string.timer)
         LiveActivityEngine.start()
         attachWindow()
         scope.launch {
@@ -184,7 +187,7 @@ class IslandAccessibilityService :
         banner = next
         bannerJob?.cancel()
         bannerJob = scope.launch {
-            delay(BANNER_MS)
+            delay(settings.bannerSeconds * 1000L)
             IslandStateBus.withdraw(next.id)
         }
     }
@@ -262,6 +265,8 @@ class IslandAccessibilityService :
                     heightDp = settings.pillHeightDp.toFloat(),
                     topGapDp = settings.topGapDp.toFloat(),
                     xOffsetDp = settings.xOffsetDp.toFloat(),
+                    stiffness = settings.stiffness,
+                    damping = settings.damping,
                 ),
                 onAction = ::onAction,
                 onSeek = { runCatching { media.seekTo(it) } },
@@ -357,7 +362,8 @@ class IslandAccessibilityService :
         // One pending shrink only: a second one could not be cancelled when the panel reopens.
         if (sizeJob?.isActive == true) return false
         sizeJob = scope.launch {
-            delay(SHRINK_MS)
+            // A calmer spring takes longer to arrive.
+            delay(if (settings.motionSpeed == 0) SHRINK_MS * 2 else SHRINK_MS)
             val view = window
             if (resize(full, wrapping) && view != null && view.isAttachedToWindow) {
                 runCatching { wm.updateViewLayout(view, params) }
@@ -479,7 +485,6 @@ class IslandAccessibilityService :
         /** A phone is in landscape once it is wider than this multiple of its height. */
         private const val LANDSCAPE_ASPECT = 1.2f
         private const val TAG = "IslandService"
-    private const val BANNER_MS = 4500L
 
         @SuppressLint("StaticFieldLeak")
         var instance: IslandAccessibilityService? = null

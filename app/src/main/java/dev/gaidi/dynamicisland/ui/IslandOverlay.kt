@@ -3,7 +3,7 @@ package dev.gaidi.dynamicisland.ui
 import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -106,6 +106,8 @@ data class PillSpec(
     val heightDp: Float = IslandGeometry.COMPACT_HEIGHT_DP,
     val topGapDp: Float = IslandGeometry.DEFAULT_TOP_GAP_DP,
     val xOffsetDp: Float = 0f,
+    val stiffness: Float = 520f,
+    val damping: Float = 0.8f,
 )
 
 /** The clock the island draws with: wall clock for calls, elapsed time for timers and music. */
@@ -167,7 +169,7 @@ fun IslandOverlay(
 
     val haptics = LocalHapticFeedback.current
     val isExpanded by rememberUpdatedState(expanded)
-    val shapeSpring = spring<Dp>(dampingRatio = 0.8f, stiffness = 520f)
+    val shapeSpring = spring<Dp>(dampingRatio = pill.damping, stiffness = pill.stiffness)
     val shapeWidth = animateDpAsState(
         targetValue = if (expanded) expandedWidth else if (activity == null) idleWidth else activeWidth,
         animationSpec = shapeSpring,
@@ -217,7 +219,7 @@ fun IslandOverlay(
             // Centring comes from the window's own constraints, never from a remembered screen width:
             // a stale number is what put the capsule against the right edge of the screen.
             .wrapContentWidth(Alignment.CenterHorizontally)
-            .offset { IntOffset(shift.value.roundToPx(), 0) }
+            .absoluteOffset { IntOffset(shift.value.roundToPx(), 0) }
             .layout { measurable, _ ->
                 val width = shapeWidth.value.roundToPx()
                 val height = shapeHeight.value.roundToPx()
@@ -278,7 +280,7 @@ fun IslandOverlay(
             visible = !expanded && second != null,
             enter = fadeIn() + scaleIn(),
             exit = fadeOut() + scaleOut(),
-            modifier = Modifier.offset {
+            modifier = Modifier.absoluteOffset {
                 IntOffset((shift.value + shapeWidth.value / 2 + 6.dp + height / 2).roundToPx(), 0)
             },
         ) {

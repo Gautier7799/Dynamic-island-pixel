@@ -194,7 +194,19 @@ data class IslandSettings(
     val pillHeightDp: Int = 38,
     val topGapDp: Int = 4,
     val xOffsetDp: Int = 0,
+
+    /** 0 calm, 1 as iOS, 2 quick. */
+    val motionSpeed: Int = 1,
+    /** 0 none, 1 as iOS, 2 lively. */
+    val bounce: Int = 1,
+    /** How long a banner stays. */
+    val bannerSeconds: Int = 5,
+    /** Apps whose notifications never reach the island. */
+    val mutedApps: Set<String> = emptySet(),
 ) {
+    val stiffness: Float get() = when (motionSpeed) { 0 -> 260f; 2 -> 800f; else -> 520f }
+    val damping: Float get() = when (bounce) { 0 -> 1f; 2 -> 0.62f; else -> 0.8f }
+
     fun enabled(kind: ActivityKind): Boolean = when (kind) {
         ActivityKind.Call -> call
         ActivityKind.Timer -> timer

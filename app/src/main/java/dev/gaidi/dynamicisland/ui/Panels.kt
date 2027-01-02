@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import dev.gaidi.dynamicisland.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -291,10 +293,10 @@ internal fun CallPanel(call: CallActivity, nowWall: Long, onAction: (IslandActio
                     overflow = TextOverflow.Ellipsis,
                 )
                 val status = when (call.state) {
-                    CallState.Incoming -> "Incoming call"
-                    CallState.Dialing -> "Calling…"
-                    CallState.Held -> "On hold"
-                    CallState.Active -> call.startedAtEpochMs?.let { TimeFormat.duration(nowWall - it) } ?: "In call"
+                    CallState.Incoming -> stringResource(R.string.incoming_call)
+                    CallState.Dialing -> stringResource(R.string.calling)
+                    CallState.Held -> stringResource(R.string.on_hold)
+                    CallState.Active -> call.startedAtEpochMs?.let { TimeFormat.duration(nowWall - it) } ?: stringResource(R.string.in_call)
                 }
                 Text(status, color = IslandDim, fontSize = 13.sp)
             }
@@ -347,7 +349,7 @@ internal fun TimerPanel(timer: CountdownActivity, nowElapsed: Long, onAction: (I
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(timer.label.ifBlank { "Timer" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(timer.label.ifBlank { stringResource(R.string.timer) }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(TimeFormat.countdown(left), color = IslandOrange, fontSize = 13.sp)
         }
         IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerToggle) }) {
@@ -364,7 +366,7 @@ internal fun StopwatchPanel(watch: StopwatchActivity, nowElapsed: Long, onAction
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(IslandGreen))
         Column(Modifier.weight(1f)) {
-            Text(watch.label.ifBlank { "Stopwatch" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(watch.label.ifBlank { stringResource(R.string.stopwatch) }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(TimeFormat.duration(watch.spentAt(nowElapsed)), color = IslandDim, fontSize = 13.sp)
         }
         IslandButton(Color(0xFF1C1C1E), onClick = { onAction(IslandAction.TimerToggle) }) {
@@ -422,7 +424,7 @@ internal fun NotificationPanel(notification: NotificationActivity, onAction: (Is
                 CloseGlyph(Modifier.size(12.dp))
             }
             Text(
-                text = "Tap to open in ${notification.appLabel}",
+                text = stringResource(R.string.tap_to_open, notification.appLabel),
                 color = IslandDim,
                 fontSize = 11.sp,
                 maxLines = 1,

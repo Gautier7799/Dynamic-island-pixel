@@ -46,6 +46,7 @@ class IslandNotificationListener : NotificationListenerService() {
             }
         }
         if (sbn.isOngoing) return
+        if (sbn.packageName in Prefs.of(this).settings.value.mutedApps) return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = notification.extras
         // Music has its own live activity; its notification is not news.

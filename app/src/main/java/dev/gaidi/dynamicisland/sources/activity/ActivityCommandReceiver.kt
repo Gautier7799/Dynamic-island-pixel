@@ -15,11 +15,11 @@ class ActivityCommandReceiver : BroadcastReceiver() {
             ACTION_START_TIMER -> {
                 val seconds = intent.getLongExtra(EXTRA_SECONDS, 300).coerceIn(3, 24 * 3600)
                 val id = intent.getStringExtra(EXTRA_ID) ?: LiveActivityEngine.COUNTDOWN_ID
-                LiveActivityEngine.addCountdown(id, intent.getStringExtra(EXTRA_LABEL) ?: "Timer", seconds * 1000)
+                LiveActivityEngine.addCountdown(id, intent.getStringExtra(EXTRA_LABEL) .orEmpty(), seconds * 1000)
             }
             ACTION_START_STOPWATCH -> {
                 val id = intent.getStringExtra(EXTRA_ID) ?: LiveActivityEngine.STOPWATCH_ID
-                LiveActivityEngine.addStopwatch(id, intent.getStringExtra(EXTRA_LABEL) ?: "Stopwatch")
+                LiveActivityEngine.addStopwatch(id, intent.getStringExtra(EXTRA_LABEL) .orEmpty())
             }
             ACTION_CANCEL -> LiveActivityEngine.cancel(intent.getStringExtra(EXTRA_ID) ?: LiveActivityEngine.COUNTDOWN_ID)
         }
