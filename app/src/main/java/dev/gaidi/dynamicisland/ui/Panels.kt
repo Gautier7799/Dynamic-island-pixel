@@ -250,15 +250,15 @@ internal fun CallPanel(call: CallActivity, nowWall: Long, onAction: (IslandActio
         ) {
             if (call.state == CallState.Incoming) {
                 Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) {
-                    IslandButton(IslandRed, size = 52.dp, onClick = { onAction(IslandAction.CallEnd) }) {
+                    IslandButton(IslandRed, size = 48.dp, onClick = { onAction(IslandAction.CallEnd) }) {
                         PhoneGlyph(Modifier.size(22.dp), hangingUp = true)
                     }
-                    IslandButton(IslandGreen, size = 52.dp, onClick = { onAction(IslandAction.CallAnswer) }) {
+                    IslandButton(IslandGreen, size = 48.dp, onClick = { onAction(IslandAction.CallAnswer) }) {
                         PhoneGlyph(Modifier.size(22.dp))
                     }
                 }
             } else {
-                IslandButton(IslandRed, size = 52.dp, onClick = { onAction(IslandAction.CallEnd) }) {
+                IslandButton(IslandRed, size = 48.dp, onClick = { onAction(IslandAction.CallEnd) }) {
                     PhoneGlyph(Modifier.size(22.dp), hangingUp = true)
                 }
             }
@@ -356,7 +356,7 @@ internal fun NotificationPanel(notification: NotificationActivity, onAction: (Is
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IslandButton(Color(0xFF1C1C1E), size = 34.dp, onClick = { onAction(IslandAction.Dismiss) }) {
+            IslandButton(Color(0xFF1C1C1E), size = 30.dp, onClick = { onAction(IslandAction.Dismiss) }) {
                 CloseGlyph(Modifier.size(12.dp))
             }
             Text(

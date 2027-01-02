@@ -9,6 +9,7 @@ import dev.gaidi.dynamicisland.model.WeatherActivity
 import dev.gaidi.dynamicisland.service.IslandStateBus
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,8 +65,8 @@ class WeatherSource(private val context: Context) {
         val location = lastLocation() ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
-                val latitude = "%.3f".format(location.latitude)
-                val longitude = "%.3f".format(location.longitude)
+                val latitude = "%.3f".format(Locale.US, location.latitude)
+                val longitude = "%.3f".format(Locale.US, location.longitude)
                 val url = URL(
                     "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude" +
                         "&current=temperature_2m,weather_code",

@@ -185,8 +185,10 @@ class IslandAccessibilityService :
         }
     }
 
+    /** Plugged in, not "charging": a full or charge-limited battery still has its cable. */
     private fun chargingNow(): Boolean =
-        getSystemService(BatteryManager::class.java)?.isCharging == true
+        (registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
 
     private fun showCharging() {
         val level = getSystemService(BatteryManager::class.java)
@@ -232,7 +234,7 @@ class IslandAccessibilityService :
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
         }
@@ -241,7 +243,10 @@ class IslandAccessibilityService :
         view.setViewTreeSavedStateRegistryOwner(this)
         view.setViewTreeViewModelStoreOwner(this)
         view.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_OUTSIDE) userExpanded = false
+            if (event.action == MotionEvent.ACTION_OUTSIDE && userExpanded) {
+                userExpanded = false
+                place()
+            }
             false
         }
         view.setContent {
@@ -298,9 +303,8 @@ class IslandAccessibilityService :
             xOffsetDp = settings.xOffsetDp.toFloat(),
             auto = settings.autoSize,
         )
-        // The window is as wide as the screen, so only its top edge is placed; the shape centres
-        // itself, and a manual x offset is applied inside Compose.
-        val wantedX = 0
+        // A panel gets the full width, centred; only the resting capsule takes the manual offset.
+        val wantedX = if (expanded || settings.autoSize) 0 else (settings.xOffsetDp * density).toInt()
         val wantedY = bounds.top.toInt()
         // The phone's own report, not the service's configuration. Aspect ratio, not orientation:
         // a foldable half-open is still portrait, and a phone in landscape is wider than 1.2:1.
@@ -332,32 +336,39 @@ class IslandAccessibilityService :
      */
     private fun applySize(): Boolean {
         if (window == null) return false
-        // Width belongs to the screen now; only the height follows the state.
         val wrapping = WindowManager.LayoutParams.WRAP_CONTENT
+        val full = WindowManager.LayoutParams.MATCH_PARENT
         if (main == null) {
-            // Nothing is drawn when nothing is live, so the window only has to be small and quiet.
-            // It is never given a size of zero: a zero-sized window stops producing frames, which is
-            // what froze the island the moment a banner expired.
-            val changed = params.height != wrapping
-            params.height = wrapping
-            return changed
+            // Never zero-sized (a zero-sized window stops producing frames), and one pixel wide and
+            // tall so that it takes no touches from the status bar.
+            sizeJob?.cancel()
+            return resize(1, 1)
         }
-        if (!expanded) {
-            // Growing back is immediate — an expanded window that waited half a second would make the
-            // next activity appear late. Shrinking waits, so the closing shape is not cut off.
-            if (params.height == wrapping) return false
-            sizeJob = scope.launch {
-                delay(SHRINK_MS)
-                params.height = wrapping
-                val view = window
-                if (view != null && view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+        if (expanded) {
+            sizeJob?.cancel()
+            val density = resources.displayMetrics.density
+            val height = IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density
+            return resize(full, height.toInt())
+        }
+        // Resting: the window wraps the capsule, so the status bar beside it stays touchable.
+        if (params.width == wrapping && params.height == wrapping) return false
+        // Coming from nothing is immediate; closing a panel waits so the shape is not cut off.
+        if (params.height == 1) return resize(wrapping, wrapping)
+        // One pending shrink only: a second one could not be cancelled when the panel reopens.
+        if (sizeJob?.isActive == true) return false
+        sizeJob = scope.launch {
+            delay(SHRINK_MS)
+            val view = window
+            if (resize(wrapping, wrapping) && view != null && view.isAttachedToWindow) {
+                runCatching { wm.updateViewLayout(view, params) }
             }
-            return false
         }
-        sizeJob?.cancel()
-        val density = resources.displayMetrics.density
-        val height = (IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density).toInt()
-        val changed = params.height != height
+        return false
+    }
+
+    private fun resize(width: Int, height: Int): Boolean {
+        val changed = params.width != width || params.height != height
+        params.width = width
         params.height = height
         return changed
     }
@@ -372,11 +383,7 @@ class IslandAccessibilityService :
             IslandAction.OpenSecond -> open(running.getOrNull(1))
             else -> Control.perform(action, main) { userExpanded = false }
         }
-        // Only the size is revisited here: recomputing the hole while an app opens used to move the
-        // island for a moment and then move it back.
-        if (applySize()) window?.let { view ->
-            if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
-        }
+        if (action != IslandAction.Open && action != IslandAction.OpenSecond) place()
     }
 
     /** A tap on a cover or a title goes to the app behind the activity, as on iOS. */

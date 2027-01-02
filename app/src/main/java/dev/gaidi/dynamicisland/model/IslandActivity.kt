@@ -125,7 +125,7 @@ data class ChargingActivity(
     override val kind: ActivityKind get() = ActivityKind.Charging
 
     companion object {
-        const val ID = "notify:charging"
+        const val ID = "charging"
     }
 }
 

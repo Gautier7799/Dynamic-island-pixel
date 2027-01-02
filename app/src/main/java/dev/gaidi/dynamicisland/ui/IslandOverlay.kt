@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.gaidi.dynamicisland.geometry.CameraHole
@@ -179,13 +177,11 @@ fun IslandOverlay(
     // The springs are read while laying out and drawing, never while composing: the island then
     // re-lays itself out per frame instead of re-composing every panel, label and glyph with it.
     // Same motion, a fraction of the work — the trick the reference islands use.
-    val manualShiftDp = if (pill.auto) 0f else pill.xOffsetDp
     Box(
         modifier = modifier
             // Centring comes from the window's own constraints, never from a remembered screen width:
             // a stale number is what put the capsule against the right edge of the screen.
             .wrapContentWidth(Alignment.CenterHorizontally)
-            .offset { IntOffset((manualShiftDp * density).toInt(), 0) }
             .layout { measurable, _ ->
                 val width = shapeWidth.value.roundToPx()
                 val height = shapeHeight.value.roundToPx()
@@ -202,7 +198,13 @@ fun IslandOverlay(
                 indication = null,
                 // A tap opens the panel; a long press opens the app behind it. Tapping the island and
                 // landing in the music app — as a tap used to do — is not what an island should do.
-                onClick = { if (activity != null) onAction(IslandAction.ToggleExpanded) },
+                onClick = {
+                    // A banner says "tap to open", so a tap on it opens the app.
+                    onAction(
+                        if (isExpanded && activity is NotificationActivity) IslandAction.Open
+                        else IslandAction.ToggleExpanded,
+                    )
+                },
                 onLongClick = {
                     if (activity != null) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)

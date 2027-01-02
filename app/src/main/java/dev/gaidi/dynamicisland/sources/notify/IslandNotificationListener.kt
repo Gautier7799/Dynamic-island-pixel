@@ -27,6 +27,12 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val notification = sbn.notification ?: return
         if (Privacy.ignored(sbn.packageName) || sbn.packageName == packageName) return
+        // Call notifications are ongoing, so their buttons are read before ongoing ones are skipped.
+        if (notification.category == Notification.CATEGORY_CALL) {
+            callKey = sbn.key
+            callActions.clear()
+            rememberCallActions(notification.actions)
+        }
         if (sbn.isOngoing) return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = notification.extras
@@ -50,7 +56,6 @@ class IslandNotificationListener : NotificationListenerService() {
             notification.visibility == Notification.VISIBILITY_SECRET,
         )
         notification.contentIntent?.let { intents[sbn.key] = it }
-        if (notification.category == Notification.CATEGORY_CALL) rememberCallActions(notification.actions)
         IslandStateBus.withdrawKind(PREFIX)
         IslandStateBus.publish(
             NotificationActivity(
@@ -66,6 +71,10 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         seen.remove(sbn.key)
+        if (sbn.key == callKey) {
+            callKey = null
+            callActions.clear()
+        }
         intents.remove(sbn.key)
         IslandStateBus.withdraw(PREFIX + sbn.key)
     }
@@ -73,6 +82,8 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         seen.clear()
         intents.clear()
+        callActions.clear()
+        callKey = null
         IslandStateBus.withdrawKind(PREFIX)
     }
 
@@ -113,6 +124,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
         /** The phone app's Answer and Decline buttons, as last seen on a ringing call. */
         val callActions = HashMap<String, PendingIntent>()
+        private var callKey: String? = null
         const val ANSWER = "answer"
         const val DECLINE = "decline"
         private const val PREFIX = "notify:"
