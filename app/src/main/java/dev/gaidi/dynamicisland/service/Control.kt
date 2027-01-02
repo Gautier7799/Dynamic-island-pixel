@@ -39,7 +39,7 @@ object Control {
                 IslandAction.CallEnd -> calls?.end() ?: false
                 IslandAction.Dismiss -> dismiss(activity)
                 IslandAction.TimerCancel -> cancel(activity)
-                IslandAction.ToggleExpanded, IslandAction.Open, IslandAction.OpenSecond -> true
+                IslandAction.ToggleExpanded, IslandAction.Open, IslandAction.OpenSecond, IslandAction.OpenShade -> true
             }
         }.onFailure { Log.i(TAG, "action $action failed: ${it.message}") }.getOrDefault(false)
         // Music controls leave the panel open, as on iOS.

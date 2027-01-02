@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -306,8 +307,8 @@ class IslandAccessibilityService :
             xOffsetDp = settings.xOffsetDp.toFloat(),
             auto = settings.autoSize,
         )
-        // A panel gets the full width, centred; only the resting capsule takes the manual offset.
-        val wantedX = if (expanded || settings.autoSize) 0 else (settings.xOffsetDp * density).toInt()
+        // Only the top edge is placed; the shape centres itself and takes the manual offset inside.
+        val wantedX = 0
         val wantedY = bounds.top.toInt()
         // The phone's own report, not the service's configuration. Aspect ratio, not orientation:
         // a foldable half-open is still portrait, and a phone in landscape is wider than 1.2:1.
@@ -347,42 +348,26 @@ class IslandAccessibilityService :
             sizeJob?.cancel()
             return resize(1, 1)
         }
+        // While something is live the width never changes: resizing it under a moving capsule is what
+        // left the capsule standing off to one side before it settled.
         if (expanded) {
             sizeJob?.cancel()
             val density = resources.displayMetrics.density
             val height = IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density
             return resize(full, height.toInt())
         }
-        // Resting: a fixed width just wider than the capsule, so the status bar beside it stays
-        // touchable and the window is not resized on every frame of the spring.
-        val resting = restingWidthPx()
-        if (params.width == resting && params.height == wrapping) return false
-        // Coming from nothing is immediate; closing a panel waits so the shape is not cut off.
-        if (params.height == 1 || (params.width != full && params.height == wrapping)) return resize(resting, wrapping)
+        if (params.width == full && params.height == wrapping) return false
+        if (params.height == 1) return resize(full, wrapping)
         // One pending shrink only: a second one could not be cancelled when the panel reopens.
         if (sizeJob?.isActive == true) return false
         sizeJob = scope.launch {
             delay(SHRINK_MS)
             val view = window
-            if (resize(restingWidthPx(), wrapping) && view != null && view.isAttachedToWindow) {
+            if (resize(full, wrapping) && view != null && view.isAttachedToWindow) {
                 runCatching { wm.updateViewLayout(view, params) }
             }
         }
         return false
-    }
-
-    /** The widest the resting capsule gets (two activities), plus room for the spring's overshoot. */
-    private fun restingWidthPx(): Int {
-        val density = resources.displayMetrics.density
-        val capsule = IslandGeometry.compact(
-            hole, screenWidthPx, density,
-            widthDp = settings.pillWidthDp.toFloat(),
-            heightDp = settings.pillHeightDp.toFloat(),
-            topGapDp = settings.topGapDp.toFloat(),
-            xOffsetDp = settings.xOffsetDp.toFloat(),
-            auto = settings.autoSize,
-        )
-        return (capsule.width + RESTING_EXTRA_DP * density).toInt()
     }
 
     private fun resize(width: Int, height: Int): Boolean {
@@ -399,7 +384,9 @@ class IslandAccessibilityService :
                 banner?.let { IslandStateBus.withdraw(it.id) }
             }
             IslandAction.Open -> open(main)
-            IslandAction.OpenSecond -> open(running.getOrNull(1))
+            IslandAction.OpenSecond -> open(running.firstOrNull { it.id != main?.id })
+            // The window covers the status bar beside the capsule, so the pull is passed on.
+            IslandAction.OpenShade -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             else -> Control.perform(action, main) { userExpanded = false }
         }
         if (action != IslandAction.Open && action != IslandAction.OpenSecond) place()
@@ -418,7 +405,7 @@ class IslandAccessibilityService :
                         Log.i(TAG, "opened ${activity.packageName}")
                     }
                 }
-                is CallActivity -> {
+                is CallActivity -> IslandNotificationListener.callScreen?.let { send(it) } ?: run {
                     // showInCallScreen() is reserved for the system, so the dialer is asked for its
                     // own screen instead: the user lands in the phone app, as the island does on iOS.
                     val dial = Intent(Intent.ACTION_DIAL)
@@ -426,21 +413,27 @@ class IslandAccessibilityService :
                     startActivity(dial)
                 }
                 is NotificationActivity -> {
-                    IslandNotificationListener.intents[activity.current?.key]?.let { pending ->
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
-                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
-                            )
-                            pending.send(this, 0, null, null, null, null, options.toBundle())
-                        } else {
-                            pending.send()
-                        }
-                    }
+                    IslandNotificationListener.intents[activity.current?.key]?.let { send(it) }
                     IslandStateBus.withdraw(activity.id)
                 }
                 null -> Unit
-                else -> userExpanded = true
+                // A timer has no app behind it, so a tap opens its panel.
+                else -> {
+                    userExpanded = activity !is ChargingActivity
+                    place()
+                }
             }
+        }
+    }
+
+    private fun send(pending: PendingIntent) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+            )
+            pending.send(this, 0, null, null, null, null, options.toBundle())
+        } else {
+            pending.send()
         }
     }
 
@@ -480,8 +473,7 @@ class IslandAccessibilityService :
     }
 
     companion object {
-        private const val SHRINK_MS = 520L
-        private const val RESTING_EXTRA_DP = 70f
+        private const val SHRINK_MS = 450L
         private const val CHARGE_POLL_MS = 5_000L
         private const val CHARGE_LIMIT_MS = 30 * 60_000L
         /** A phone is in landscape once it is wider than this multiple of its height. */

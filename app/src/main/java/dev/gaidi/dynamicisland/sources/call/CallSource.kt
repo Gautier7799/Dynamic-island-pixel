@@ -85,7 +85,7 @@ class CallSource(private val context: Context) {
             CallActivity(
                 id = ID,
                 number = null,
-                name = null,
+                name = IslandNotificationListener.callerName,
                 state = lastState,
                 startedAtEpochMs = startedAt,
             ),

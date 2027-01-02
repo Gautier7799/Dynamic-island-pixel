@@ -2,6 +2,12 @@ package dev.gaidi.dynamicisland.ui
 
 import android.content.res.Configuration
 import android.os.SystemClock
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
@@ -75,6 +81,7 @@ enum class IslandAction {
     ToggleExpanded,
     Open,
     OpenSecond,
+    OpenShade,
     MediaPlayPause,
     MediaNext,
     MediaPrevious,
@@ -142,7 +149,7 @@ fun IslandOverlay(
     )
     val height = (compact.height / density).dp
     val idleWidth = (compact.width / density).dp
-    val activeWidth = idleWidth + if (second != null) 46.dp else 28.dp
+    val activeWidth = idleWidth + 28.dp
     val expandedWidth = (wide.width / density).dp
     // The shape is exactly as tall as the window the service opened for it, so the panel can never
     // spill out of the black capsule the way it did when the two sizes were decided separately.
@@ -158,7 +165,7 @@ fun IslandOverlay(
 
     val haptics = LocalHapticFeedback.current
     val isExpanded by rememberUpdatedState(expanded)
-    val shapeSpring = spring<Dp>(dampingRatio = 0.72f, stiffness = 380f)
+    val shapeSpring = spring<Dp>(dampingRatio = 0.8f, stiffness = 520f)
     val shapeWidth = animateDpAsState(
         targetValue = if (expanded) expandedWidth else if (activity == null) idleWidth else activeWidth,
         animationSpec = shapeSpring,
@@ -177,11 +184,38 @@ fun IslandOverlay(
     // The springs are read while laying out and drawing, never while composing: the island then
     // re-lays itself out per frame instead of re-composing every panel, label and glyph with it.
     // Same motion, a fraction of the work — the trick the reference islands use.
+    val shift = animateDpAsState(
+        targetValue = if (expanded || pill.auto) 0.dp else pill.xOffsetDp.dp,
+        animationSpec = shapeSpring,
+        label = "shift",
+    )
+    // The bubble outlives its activity for as long as it takes to shrink away.
+    var bubble by remember { mutableStateOf<IslandActivity?>(null) }
+    if (second != null) bubble = second
+
     Box(
         modifier = modifier
+            .fillMaxWidth()
+            // The empty sides: a pull down still opens the shade, a tap closes an open panel.
+            .pointerInput(Unit) {
+                var pulled = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragEnd = { if (!isExpanded && pulled > 20f) onAction(IslandAction.OpenShade) },
+                    onVerticalDrag = { _, amount -> pulled += amount },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { if (isExpanded) onAction(IslandAction.ToggleExpanded) })
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+    Box(
+        modifier = Modifier
             // Centring comes from the window's own constraints, never from a remembered screen width:
             // a stale number is what put the capsule against the right edge of the screen.
             .wrapContentWidth(Alignment.CenterHorizontally)
+            .offset { IntOffset(shift.value.roundToPx(), 0) }
             .layout { measurable, _ ->
                 val width = shapeWidth.value.roundToPx()
                 val height = shapeHeight.value.roundToPx()
@@ -198,17 +232,12 @@ fun IslandOverlay(
                 indication = null,
                 // A tap opens the panel; a long press opens the app behind it. Tapping the island and
                 // landing in the music app — as a tap used to do — is not what an island should do.
-                onClick = {
-                    // A banner says "tap to open", so a tap on it opens the app.
-                    onAction(
-                        if (isExpanded && activity is NotificationActivity) IslandAction.Open
-                        else IslandAction.ToggleExpanded,
-                    )
-                },
+                // As on iOS: a tap opens the app, a long press opens the island.
+                onClick = { onAction(IslandAction.Open) },
                 onLongClick = {
                     if (activity != null) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAction(IslandAction.Open)
+                        onAction(IslandAction.ToggleExpanded)
                     }
                 },
             )
@@ -227,15 +256,38 @@ fun IslandOverlay(
             targetState = expanded to activity,
             // Keyed by identity: a new song position must not restart the animation.
             contentKey = { it.first to it.second?.id },
-            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(90)) },
+            transitionSpec = {
+                (fadeIn(tween(180, delayMillis = 40)) + scaleIn(tween(220, delayMillis = 40), initialScale = 0.85f))
+                    .togetherWith(fadeOut(tween(80)) + scaleOut(tween(120), targetScale = 0.85f))
+                    .using(SizeTransform(clip = false))
+            },
             contentAlignment = Alignment.Center,
             label = "island",
         ) { (open, shown) ->
             when {
                 shown == null -> Unit
                 open -> ExpandedIsland(shown, clocks, expandedWidth, height, onAction)
-                else -> CompactIsland(shown, second, clocks)
+                else -> CompactIsland(shown, clocks)
             }
+        }
+    }
+        // A second activity is its own small circle beside the capsule, which stays on the camera.
+        AnimatedVisibility(
+            visible = !expanded && second != null,
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier.offset {
+                IntOffset((shift.value + shapeWidth.value / 2 + 6.dp + height / 2).roundToPx(), 0)
+            },
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(height)
+                    .clip(CircleShape)
+                    .background(IslandBlack)
+                    .clickable { onAction(IslandAction.OpenSecond) },
+                contentAlignment = Alignment.Center,
+            ) { bubble?.let { Leading(it, clocks) } }
         }
     }
 }
@@ -259,7 +311,7 @@ private fun Leading(activity: IslandActivity, clocks: Clocks) {
 
 /** One indicator at each end, and the camera's room left empty between them. */
 @Composable
-private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clocks: Clocks) {
+private fun CompactIsland(activity: IslandActivity, clocks: Clocks) {
     Row(
         // The capsule already has the size the spring asked for; repeating it here would read the
         // spring back in composition and bring per-frame recomposition straight back.
@@ -268,12 +320,6 @@ private fun CompactIsland(activity: IslandActivity, second: IslandActivity?, clo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Leading(activity, clocks)
-        if (second != null) {
-            // Two live activities share the capsule the way iOS shares it around the sensor: one
-            // indicator at each end. The reading is dropped, because there is no room for words.
-            Leading(second, clocks)
-            return@Row
-        }
         val reading = when (activity) {
             is CallActivity -> activity.startedAtEpochMs?.let { TimeFormat.duration(clocks.wall - it) }.orEmpty()
             is CountdownActivity -> TimeFormat.countdown((activity.endsAtElapsedMs - clocks.elapsed).coerceAtLeast(0))

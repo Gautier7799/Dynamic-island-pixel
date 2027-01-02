@@ -7,10 +7,12 @@ import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import dev.gaidi.dynamicisland.model.CallActivity
 import dev.gaidi.dynamicisland.model.NotificationActivity
 import dev.gaidi.dynamicisland.model.NotificationItem
 import dev.gaidi.dynamicisland.service.IslandStateBus
 import dev.gaidi.dynamicisland.settings.Prefs
+import dev.gaidi.dynamicisland.sources.call.CallSource
 import dev.gaidi.dynamicisland.util.Accent
 
 /**
@@ -32,6 +34,16 @@ class IslandNotificationListener : NotificationListenerService() {
             callKey = sbn.key
             callActions.clear()
             rememberCallActions(notification.actions)
+            callScreen = notification.contentIntent
+            // Hidden text hides the caller too.
+            callerName = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf {
+                !Prefs.of(this).read().hideNotificationContent &&
+                    notification.visibility != Notification.VISIBILITY_SECRET
+            }
+            // The call may already be on the island: the notification often arrives after it.
+            (IslandStateBus.activities.value[CallSource.ID] as? CallActivity)?.let {
+                IslandStateBus.publish(it.copy(name = callerName))
+            }
         }
         if (sbn.isOngoing) return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
@@ -72,8 +84,7 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         seen.remove(sbn.key)
         if (sbn.key == callKey) {
-            callKey = null
-            callActions.clear()
+            forgetCall()
         }
         intents.remove(sbn.key)
         IslandStateBus.withdraw(PREFIX + sbn.key)
@@ -82,8 +93,7 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         seen.clear()
         intents.clear()
-        callActions.clear()
-        callKey = null
+        forgetCall()
         IslandStateBus.withdrawKind(PREFIX)
     }
 
@@ -108,6 +118,13 @@ class IslandNotificationListener : NotificationListenerService() {
         }
     }
 
+    private fun forgetCall() {
+        callKey = null
+        callerName = null
+        callScreen = null
+        callActions.clear()
+    }
+
     private fun appLabel(packageName: String): String = runCatching {
         val info = packageManager.getApplicationInfo(packageName, 0)
         packageManager.getApplicationLabel(info).toString()
@@ -125,6 +142,12 @@ class IslandNotificationListener : NotificationListenerService() {
         /** The phone app's Answer and Decline buttons, as last seen on a ringing call. */
         val callActions = HashMap<String, PendingIntent>()
         private var callKey: String? = null
+
+        /** Who is calling and where the call's own screen is, from the phone app's notification. */
+        var callerName: String? = null
+            private set
+        var callScreen: PendingIntent? = null
+            private set
         const val ANSWER = "answer"
         const val DECLINE = "decline"
         private const val PREFIX = "notify:"
