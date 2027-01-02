@@ -237,6 +237,9 @@ class IslandAccessibilityService :
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
+            // Without this the system slides the window when its width changes, and the capsule is
+            // seen off to one side before it reaches the camera again.
+            if (Build.VERSION.SDK_INT >= 34) setCanPlayMoveAnimation(false)
         }
         val view = ComposeView(this)
         view.setViewTreeLifecycleOwner(this)
@@ -350,20 +353,36 @@ class IslandAccessibilityService :
             val height = IslandGeometry.panelWindowHeightDp(main?.kind ?: ActivityKind.Notification) * density
             return resize(full, height.toInt())
         }
-        // Resting: the window wraps the capsule, so the status bar beside it stays touchable.
-        if (params.width == wrapping && params.height == wrapping) return false
+        // Resting: a fixed width just wider than the capsule, so the status bar beside it stays
+        // touchable and the window is not resized on every frame of the spring.
+        val resting = restingWidthPx()
+        if (params.width == resting && params.height == wrapping) return false
         // Coming from nothing is immediate; closing a panel waits so the shape is not cut off.
-        if (params.height == 1) return resize(wrapping, wrapping)
+        if (params.height == 1 || (params.width != full && params.height == wrapping)) return resize(resting, wrapping)
         // One pending shrink only: a second one could not be cancelled when the panel reopens.
         if (sizeJob?.isActive == true) return false
         sizeJob = scope.launch {
             delay(SHRINK_MS)
             val view = window
-            if (resize(wrapping, wrapping) && view != null && view.isAttachedToWindow) {
+            if (resize(restingWidthPx(), wrapping) && view != null && view.isAttachedToWindow) {
                 runCatching { wm.updateViewLayout(view, params) }
             }
         }
         return false
+    }
+
+    /** The widest the resting capsule gets (two activities), plus room for the spring's overshoot. */
+    private fun restingWidthPx(): Int {
+        val density = resources.displayMetrics.density
+        val capsule = IslandGeometry.compact(
+            hole, screenWidthPx, density,
+            widthDp = settings.pillWidthDp.toFloat(),
+            heightDp = settings.pillHeightDp.toFloat(),
+            topGapDp = settings.topGapDp.toFloat(),
+            xOffsetDp = settings.xOffsetDp.toFloat(),
+            auto = settings.autoSize,
+        )
+        return (capsule.width + RESTING_EXTRA_DP * density).toInt()
     }
 
     private fun resize(width: Int, height: Int): Boolean {
@@ -462,6 +481,7 @@ class IslandAccessibilityService :
 
     companion object {
         private const val SHRINK_MS = 520L
+        private const val RESTING_EXTRA_DP = 70f
         private const val CHARGE_POLL_MS = 5_000L
         private const val CHARGE_LIMIT_MS = 30 * 60_000L
         /** A phone is in landscape once it is wider than this multiple of its height. */
